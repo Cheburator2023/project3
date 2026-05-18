@@ -100,7 +100,7 @@ class Artefact {
     return this.add({ MODEL_ID, ARTEFACTS: parentArtefacts });
   };
 
-  copyAsTaskDefaults = async ({ PARENT_MODEL_ID, MODEL_ID, CREATOR, EXCLUDED_ARTEFACT_IDS = [] }) => {
+  copyAsTaskDefaults = async ({ PARENT_MODEL_ID, MODEL_ID, CREATOR, EXCLUDED_ARTEFACT_IDS = [], PARENT_LABEL }) => {
     const excludedArtefactIds = new Set(EXCLUDED_ARTEFACT_IDS.map(Number));
     const parentArtefacts = await this.db
       .execute({
@@ -115,7 +115,8 @@ class Artefact {
 
     const parentValuesToCopy = parentArtefacts
       .map(dbVar(MODEL_ID))
-      .filter(artefactFilter);
+      .filter(artefactFilter)
+      .map(v => ({ ...v, CREATOR: PARENT_LABEL || CREATOR }));
 
     const parentArtefactIds = Array.from(
       new Set(parentValuesToCopy.map((artefact) => artefact.ARTEFACT_ID))

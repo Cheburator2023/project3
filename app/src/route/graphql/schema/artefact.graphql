@@ -138,4 +138,5 @@ type ArtefactHistory {
   ARTEFACT_VALUE_ID: BigInt
   ARTEFACT_STRING_VALUE: String
   ARTEFACT_PARENT_VALUE_ID: BigInt
+  CREATOR: String
 }
