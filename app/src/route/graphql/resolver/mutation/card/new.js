@@ -69,7 +69,7 @@ module.exports = async (root, args, context) => {
       MODEL_ID: args.MODEL_ID,
       CREATOR: getUserName(context.user),
       EXCLUDED_ARTEFACT_IDS: [905],
-      PARENT_LABEL: `Модель родитель model${parentModelInfo.ROOT_MODEL_ID}-v${parentModelInfo.MODEL_VERSION}`,
+      PARENT_LABEL: `inherited:model${parentModelInfo.ROOT_MODEL_ID}-v${parentModelInfo.MODEL_VERSION}`,
     });
   } else {
     await context.integration.git.project(MODEL_ALIAS);
