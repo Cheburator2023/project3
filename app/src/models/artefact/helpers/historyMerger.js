@@ -91,15 +91,59 @@ const mergeLocalMetadata = (sumrmHistory, localHistory) => {
 }
 
 /**
+ * Convert an effective_from value to a timestamp, treating its wall-clock
+ * components as UTC regardless of source.
+ *
+ * Local records come back from pg as a JS Date already shifted into the
+ * server's local timezone; SumRM records come back as an ISO string with a
+ * "Z" suffix that is not actually UTC either - both sides store naive
+ * wall-clock timestamps, so both need the same naive-as-UTC reinterpretation
+ * to be comparable. This mirrors the fix already applied for values in
+ * card/helpers/artefactMerger.js (compareArtefactValues), which history
+ * comparison never received.
+ * @param {Date|string} value - effective_from from a local or SumRM record
+ * @returns {number} - timestamp in ms, with wall-clock time treated as UTC
+ */
+const toNaiveUTCTime = (value) => {
+    const dateString = value.toString()
+    const dateTimeMatch = dateString.match(/(\w{3})\s+(\w{3})\s+(\d{1,2})\s+(\d{4})\s+(\d{1,2}):(\d{2}):(\d{2})/)
+
+    if (dateTimeMatch) {
+        const monthName = dateTimeMatch[2]
+        const day = parseInt(dateTimeMatch[3])
+        const year = parseInt(dateTimeMatch[4])
+        const hours = parseInt(dateTimeMatch[5])
+        const minutes = parseInt(dateTimeMatch[6])
+        const seconds = parseInt(dateTimeMatch[7])
+
+        const monthMap = {
+            'Jan': '01', 'Feb': '02', 'Mar': '03', 'Apr': '04',
+            'May': '05', 'Jun': '06', 'Jul': '07', 'Aug': '08',
+            'Sep': '09', 'Oct': '10', 'Nov': '11', 'Dec': '12'
+        }
+
+        const month = monthMap[monthName]
+        const utcDateString = `${year}-${month}-${day.toString().padStart(2, '0')}T${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}Z`
+
+        return new Date(utcDateString).getTime()
+    }
+
+    // Already an ISO-like string (SumRM records, or a local value whose
+    // Date#toString() didn't match the expected format) - parse as-is, its
+    // wall-clock components are already being treated as UTC.
+    return new Date(value).getTime()
+}
+
+/**
  * Compare two history records by effective_from date
  * @param {Object} recordA - First history record
  * @param {Object} recordB - Second history record
  * @returns {number} - Comparison result for sorting
  */
 const compareHistoryRecords = (recordA, recordB) => {
-    const dateA = new Date(recordA.EFFECTIVE_FROM).getTime()
-    const dateB = new Date(recordB.EFFECTIVE_FROM).getTime()
-    
+    const dateA = toNaiveUTCTime(recordA.EFFECTIVE_FROM)
+    const dateB = toNaiveUTCTime(recordB.EFFECTIVE_FROM)
+
     // Sort by effective_from DESC (newest first)
     return dateB - dateA
 }
