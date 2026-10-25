@@ -27,7 +27,7 @@ INNER JOIN
     ARTEFACTS A_
     ON
     AR_.ARTEFACT_ID = A_.ARTEFACT_ID
-LEFT JOIN 
+LEFT JOIN
     BUSINESS_GROUPS BG_
     ON
     A_.ARTEFACT_BUSINESS_GROUP_ID = BG_.BUSINESS_GROUP_ID
@@ -39,9 +39,24 @@ INNER JOIN
     ARTEFACT_X_TYPE AT_
     ON
     A_.ARTEFACT_TYPE_ID = AT_.ARTEFACT_TYPE_ID
-INNER JOIN
-    ARTEFACT_X_BPMN AB_
-    ON 
+LEFT JOIN (
+    -- ARTEFACT_X_BPMN может иметь несколько строк на один ARTEFACT_ID
+    -- (разные этапы BPMN) и даже буквальные дубли. INNER JOIN по
+    -- ARTEFACT_ID размножал каждую строку истории на все совпадения -
+    -- отсюда дубли в истории. Берём ровно одно имя на артефакт,
+    -- детерминированно, и не теряем строки, если совпадений нет.
+    SELECT
+        ARTEFACT_ID,
+        BPMN_NAME
+    FROM
+        ARTEFACT_X_BPMN
+    WHERE
+        ARTEFACT_ID = :ARTEFACT_ID
+    ORDER BY
+        BPMN_NAME
+    LIMIT 1
+) AB_
+    ON
     AR_.ARTEFACT_ID = AB_.ARTEFACT_ID
 WHERE
     AR_.MODEL_ID = :MODEL_ID
@@ -49,5 +64,6 @@ AND
     AR_.ARTEFACT_ID = :ARTEFACT_ID
 ORDER BY
     AR_.ARTEFACT_ID,
+    AR_.EFFECTIVE_FROM DESC,
     AV_.ARTEFACT_VALUE_ID
 `
