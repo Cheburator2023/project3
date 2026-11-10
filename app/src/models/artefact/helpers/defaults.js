@@ -1,7 +1,5 @@
 // Utilities to enrich artefacts payload with defaults on creation
 
-// Boolean-артефакты (тип BOOLEAN=6, хранение строкой 'true'/'false' без словаря
-// ARTEFACT_VALUES): для новых моделей дефолт 'false' («Нет») — тикет T2, ревью Т1 п.3.
 const BOOLEAN_DEFAULT_TECH_LABELS = ['digital_assistant', 'personal_data_flg'];
 
 /**
@@ -14,14 +12,30 @@ const BOOLEAN_DEFAULT_TECH_LABELS = ['digital_assistant', 'personal_data_flg'];
  * @param {Object} params.db - db models container (context.db)
  * @param {string} params.modelId - MODEL_ID of the new model
  * @param {Array} params.artefacts - incoming ARTEFACTS payload (may be mutated)
+ * @param {string} [params.parentModelId] - PARENT_MODEL_ID when creating a new version
  * @returns {Promise<Array>} - resulting artefacts array with defaults applied
  */
-const applyCreationDefaults = async ({ db, modelId, artefacts }) => {
+/**
+ * Checks whether the model already has an active realization of the artefact
+ * (used after db.artefact.copy: copied parent realizations live in DB but are
+ * absent from the incoming payload).
+ */
+const hasActiveRealization = async (db, modelId, artefactId) => {
+  const res = await db.execute({
+    sql: `SELECT ARTEFACT_REALIZATION_ID
+          FROM ARTEFACT_REALIZATIONS
+          WHERE MODEL_ID = :model_id
+            AND ARTEFACT_ID = :artefact_id
+            AND EFFECTIVE_TO = TO_TIMESTAMP('9999-12-3123:59:59','YYYY-MM-DDHH24:MI:SS')`,
+    args: { model_id: modelId, artefact_id: artefactId },
+  });
+  return (res?.rows?.length ?? 0) > 0;
+};
+
+const applyCreationDefaults = async ({ db, modelId, artefacts, parentModelId }) => {
   const result = Array.isArray(artefacts) ? [...artefacts] : [];
 
   try {
-    // Boolean artefacts: default is the string 'false', not ARTEFACT_VALUE_ID
-    // (BooleanInput works with 'true'/'false' — ревью Т1 п.3)
     for (const techLabel of BOOLEAN_DEFAULT_TECH_LABELS) {
       const artefactIdRes = await db.integration.artefactId(techLabel);
       const artefactId = artefactIdRes?.rows?.[0]?.ARTEFACT_ID;
@@ -29,10 +43,14 @@ const applyCreationDefaults = async ({ db, modelId, artefacts }) => {
       if (!artefactId) continue;
 
       const alreadyProvided = result.some(
-        (a) => a?.ARTEFACT_ID === artefactId || a?.ARTEFACT_TECH_LABEL === techLabel
+        (a) => Number(a?.ARTEFACT_ID) === Number(artefactId) || a?.ARTEFACT_TECH_LABEL === techLabel
       );
 
-      if (!alreadyProvided) {
+      const copiedFromParent = parentModelId
+        ? await hasActiveRealization(db, modelId, artefactId)
+        : false;
+
+      if (!alreadyProvided && !copiedFromParent) {
         result.push({
           MODEL_ID: modelId,
           ARTEFACT_ID: artefactId,

@@ -104,6 +104,7 @@ module.exports = async (root, args, context) => {
             db: context.db,
             modelId: dbNewModel.MODEL_ID,
             artefacts: args.ARTEFACTS,
+            parentModelId: args.PARENT_MODEL_ID,
         });
 
         await context.db.artefact.update({
