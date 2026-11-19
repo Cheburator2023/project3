@@ -1,6 +1,7 @@
 const connector = require("./connector");
 const querystring = require("querystring");
 const auditClient = require('../../utils/audit/auditClient');
+const AuditInitiatorHelper = require('../../utils/audit/auditInitiatorHelper');
 
 class Bpmn {
     constructor(db, context) {
@@ -185,11 +186,18 @@ class Bpmn {
       method: "POST",
     });
 
-  // Tree modification
-  modify = async (data, index = 0) => {
-      try {
-          // tree deep
-          if (index > data.length - 1) return true;
+    // Tree modification
+    modify = async (data, index = 0) => {
+        let correlationId;
+        const initiatorInfo = AuditInitiatorHelper.build({}, {
+            channel: 'service',
+            sub: 'system',
+            method: 'modify',
+            url: '/bpmn/modify',
+        });
+        try {
+            // tree deep
+            if (index > data.length - 1) return true;
 
           const treeEl = data[index];
           const {processInstanceId, activityId, endTime} = treeEl;
@@ -211,13 +219,14 @@ class Bpmn {
               return this.modify(data, index + 1);
           }
 
-          // Get new Instance
-          const prevTreeEl = data[index - 1];
-          const newPrevActivity = await this.activity(prevTreeEl.processInstanceId);
-          const newInstance = newPrevActivity.filter(
-              (a) => a.activityId === prevTreeEl.activityId && !a.endTime
-          )[0];
-          const oldVars = await this.getVars(prevTreeEl.calledProcessInstanceId);
+            // Get new Instance
+            correlationId = await auditClient.start('SUMD_ROLLBACKMODEL', initiatorInfo, { processInstanceId, activityId });
+            const prevTreeEl = data[index - 1];
+            const newPrevActivity = await this.activity(prevTreeEl.processInstanceId);
+            const newInstance = newPrevActivity.filter(
+                (a) => a.activityId === prevTreeEl.activityId && !a.endTime
+            )[0];
+            const oldVars = await this.getVars(prevTreeEl.calledProcessInstanceId);
 
           (data[index].processInstanceId = newInstance.calledProcessInstanceId),
               await this.setVars(data[index].processInstanceId, oldVars);
@@ -238,19 +247,17 @@ class Bpmn {
 
           // Успешный откат модели
           const modelId = data[0]?.processInstanceId;
-          auditClient.send('SUMD_ROLLBACKMODEL', 'SUCCESS', {
+          await auditClient.success('SUMD_ROLLBACKMODEL', correlationId, initiatorInfo, {
               processInstanceId: processInstanceId,
               targetActivityId: activityId,
               modelId: modelId
-          }).catch(err => console.error('Ошибка аудита', err));
-
+          });
           return this.modify(data, index + 1);
       } catch (error) {
-          // Отправляем FAILURE в случае ошибки
-          auditClient.send('SUMD_ROLLBACKMODEL', 'FAILURE', {
+          await auditClient.failure('SUMD_ROLLBACKMODEL', correlationId, error, initiatorInfo, {
               processInstanceId: data[0]?.processInstanceId,
               error: error.message
-          }).catch(err => console.error('Ошибка Аудита', err));
+          });
           throw error;
       }
   };
@@ -344,6 +351,14 @@ class Bpmn {
           });
         }
       });
+
+  getTaskVars = (taskId) =>
+  this.connector({
+    path: `/task/${taskId}/variables`,
+    method: "GET",
+  })
+    .then((data) => data.value)
+    .catch((e) => console.log(e));
 
   /* ***** SUSPEND MODEL FEATURE ***** */
 
@@ -464,18 +479,59 @@ class Bpmn {
       path: `/external-task?processInstanceId=${instanceId}`,
     });
 
-  historyTasksByModel = (modelId) =>
+  historyTasksByModel = (modelId, sortBy = 'endTime', sortOrder = 'desc') =>
     this.connector({
       path: `/history/task?${querystring.stringify({
+        sortBy: sortBy,
+        sortOrder: sortOrder,
         processVariables: "model_eq_" + modelId,
       })}`,
     });
 
-  historyExternalTasksByInstanceId = (processInstanceId) =>
+  historyExternalTasksByInstanceId = (processInstanceId, successLog = true, sortBy = 'timestamp', sortOrder = 'desc') =>
     this.connector({
       path: `/history/external-task-log?${querystring.stringify({
+        sortBy: sortBy,
+        sortOrder: sortOrder,
         processInstanceId: processInstanceId,
-        successLog: true
+        successLog: successLog,
+      })}`,
+    });
+
+  historyExternalTasksByTaskId = (taskId, successLog = true, sortBy = 'timestamp', sortOrder = 'desc') =>
+    this.connector({
+      path: `/history/external-task-log?${querystring.stringify({
+        sortBy: sortBy,
+        sortOrder: sortOrder,
+        externalTaskId: taskId,
+        successLog: successLog,
+      })}`,
+    });
+
+  historyProcessInstancesByModel = (modelId, sortBy = 'endTime', sortOrder = 'desc') => 
+    this.connector({
+      path: `/history/process-instance?${querystring.stringify({
+        sortBy: sortBy,
+        sortOrder: sortOrder,
+        variables: "model_eq_" + modelId,
+      })}`,
+    });
+
+  historyProcessInstanceById = (processInstanceId, sortBy = 'endTime', sortOrder = 'desc') =>
+    this.connector({
+      path: `/history/process-instance?${querystring.stringify({
+        sortBy: sortBy,
+        sortOrder: sortOrder,
+        processInstanceId: processInstanceId,
+      })}`,
+    });
+
+  historyVariableInstancesByActivity = (activityIds, sortBy = 'variableName', sortOrder = 'asc') =>
+    this.connector({
+      path: `/history/variable-instance?${querystring.stringify({
+        sortBy: sortBy,
+        sortOrder: sortOrder,
+        activityInstanceIdIn: activityIds.join(','),
       })}`,
     });
 }

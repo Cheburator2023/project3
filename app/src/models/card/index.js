@@ -8,7 +8,10 @@ const {
   formatCustomerDeptInfo,
 } = require("./helpers/businessCustomerDepartamentFormatter");
 const { getArguments, groupResponse } = require("./helpers/classificator");
-const { DEPARTMENT_TO_STREAM_MAPPING } = require("../../common/mapping");
+const {
+  DEPARTMENT_TO_STREAM_MAPPING,
+  mapMipmStreamGroups,
+} = require("../../common/mapping");
 const { v4: uuidv4 } = require('uuid');
 const { SYNC_CONFIG } = require("../../common/sumrmConfig");
 const { mergeArtefacts } = require("./helpers/artefactMerger");
@@ -27,7 +30,7 @@ class Card {
       return [];
     }
 
-    if (userGroups.includes("ds")) {
+    if (userGroups.includes("ds") || userGroups.includes("/ds")) {
       return userGroups.flatMap(
         (group) => DEPARTMENT_TO_STREAM_MAPPING[group] || group
       );
@@ -35,6 +38,12 @@ class Card {
 
     if (userGroups.includes("business_customer")) {
       return mapBusinessCustomerDepartments(userGroups);
+    }
+
+    // PRJ-COMMON-26, 45.3: «Бизнес-партнер стрима» (mipm_stream) —
+    // видимость моделей по AD-группам *_mipm_* → «Стрим-исполнитель»
+    if (userGroups.includes("mipm_stream")) {
+      return mapMipmStreamGroups(userGroups);
     }
 
     return userGroups;
@@ -167,6 +176,7 @@ class Card {
       groups: groupsAfterMapping,
       is_ds_flg: user.groups.includes("ds") ? "1" : "0",
       is_bc_flg: user.groups.includes("business_customer") ? "1" : "0",
+      is_mipm_stream_flg: user.groups.includes("mipm_stream") ? "1" : "0",
     };
 
     return this.db
@@ -211,6 +221,7 @@ class Card {
       groups: groupsAfterMapping,
       is_ds_flg: user.groups.includes("ds") ? "1" : "0",
       is_bc_flg: user.groups.includes("business_customer") ? "1" : "0",
+      is_mipm_stream_flg: user.groups.includes("mipm_stream") ? "1" : "0",
     };
 
     const model = await this.db.execute({ sql: sql.one, args }).then((data) => {
@@ -489,7 +500,8 @@ class Card {
 
   changeStatus = ({ modelId, modelStatus }) =>
     this.changeStaticModelStatus({ modelId, modelStatus })
-      .then(() => this.changeHistoricalModelStatus({ modelId, modelStatus }))
+      .then(() => this.closeStatusOverrides(modelId)) // вызываем закрытие корректировок при движении модели по БП (закрытии userTask)
+      .then(() => this.changeHistoricalModelStatus({ modelId, modelStatus }));
 
   changeStaticModelStatus = ({ modelId, modelStatus }) =>
     this.db.execute({
@@ -503,42 +515,22 @@ class Card {
       return
     }
 
-    const { rows: activeStatuses = [] } = await this.db.execute({
-      sql: `
-      SELECT id, status
-      FROM model_status
-      WHERE model_id = :model_id
-        AND effective_to = TO_TIMESTAMP('9999-12-31 23:59:59', 'YYYY-MM-DD HH24:MI:SS')
-    `,
-      args: { model_id: modelId },
-    });
-
-    if (
-      activeStatuses.length &&
-      activeStatuses.every(({ STATUS }) => STATUS === modelStatus)
-    ) return;
-
-    const trx = await this.db.beginTransation();
+    const trx = await this.db.beginTransaction();
 
     try {
-      // Завершаем активные статусы
-      for (const { ID } of activeStatuses) {
-        await this.db.executeWithConnection({
-          connection: trx,
-          sql: `UPDATE model_status SET effective_to = current_timestamp(0) WHERE id = :id`,
-          args: { id: ID },
-        });
+      await this.lockModelForUpdate(modelId, trx);
+
+      const activeStatuses = await this.getActiveStatuses(modelId, trx);
+
+      if (
+        activeStatuses.length &&
+        activeStatuses.every(({ STATUS }) => STATUS === modelStatus)
+      ) {
+        await this.db.rollbackTransaction(trx);
+        return;
       }
 
-      // Вставляем новый статус
-      await this.db.executeWithConnection({
-        connection: trx,
-        sql: `
-        INSERT INTO model_status (model_id, status, effective_from, effective_to)
-        VALUES (:model_id, :status, current_timestamp(0), TO_TIMESTAMP('9999-12-31 23:59:59', 'YYYY-MM-DD HH24:MI:SS'))
-      `,
-        args: { model_id: modelId, status: modelStatus },
-      });
+      await this.doChangeStatus(modelId, modelStatus, activeStatuses, trx);
 
       await this.db.commitTransaction(trx);
     } catch (err) {
@@ -547,8 +539,45 @@ class Card {
     }
   };
 
+  getActiveStatuses = async (modelId, connection) => {
+    const { rows: activeStatuses = [] } = await this.db.executeWithConnection({
+      connection: connection,
+      sql: `
+      SELECT id, status
+      FROM model_status_source
+      WHERE model_id = :model_id
+        AND source_system = 'Camunda'
+        AND effective_to = TO_TIMESTAMP('9999-12-31 23:59:59', 'YYYY-MM-DD HH24:MI:SS')
+    `,
+      args: { model_id: modelId },
+    });
+    return activeStatuses;
+  }
+
+  doChangeStatus = async (modelId, modelStatus, activeStatuses, connection) => {
+    // Завершаем активные статусы
+    for (const { ID } of activeStatuses) {
+      await this.db.executeWithConnection({
+        connection: connection,
+        sql: `UPDATE model_status_source SET effective_to = current_timestamp(0) WHERE id = :id`,
+        args: { id: ID },
+      });
+    }
+
+    // Вставляем новый статус
+    await this.db.executeWithConnection({
+      connection: connection,
+      sql: `
+        INSERT INTO model_status_source (model_id, status, effective_from, effective_to, source_system)
+        VALUES (:model_id, :status, current_timestamp(0), TO_TIMESTAMP('9999-12-31 23:59:59', 'YYYY-MM-DD HH24:MI:SS'), 'Camunda')
+      `,
+      args: { model_id: modelId, status: modelStatus },
+    });
+  }
+
   changeStage = ({ modelId, modelStage }) =>
     this.changeStaticModelStage({ modelId, modelStage })
+      .then(() => this.closeStageOverrides(modelId)) // вызываем закрытие корректировок при движении модели по БП (закрытии userTask)
       .then(() => this.changeHistoricalModelStage({
           modelId,
           modelStage,
@@ -558,6 +587,13 @@ class Card {
 
   addStage = ({ modelId, modelStage }) =>
     this.addStaticModelStage({ modelId, modelStage })
+      .then(() => {
+        // ВАЖНО! Если инициирован Вывод или Отмена, корректировка должна быть закрыта только в случае успешного Вывода или Отмены
+        if (modelStage !== 'Вывод модели из эксплуатации' && modelStage !== 'Отмена разработки') {
+          return this.closeStageOverrides(modelId); // вызываем закрытие корректировок при движении модели по БП (закрытии userTask)
+        }
+        return Promise.resolve();
+      })
       .then(() => this.changeHistoricalModelStage({
           modelId,
           modelStage,
@@ -575,8 +611,6 @@ class Card {
       );
 
   changeStaticModelStage = ({ modelId, modelStage }) => {
-    console.log('changeStaticModelStage.modelId', modelId)
-    console.log('changeStaticModelStage.modelStage', modelStage)
     return this.db.execute({
       sql: sql.edit_stage,
       args: { model_id: modelId, model_stage: modelStage },
@@ -591,10 +625,7 @@ class Card {
       return;
     }
 
-    console.log('addStaticModelStage.modelId', modelId)
-    console.log('addStaticModelStage.modelStage', modelStage)
-
-    const connection = await this.db.beginTransation();
+    const connection = await this.db.beginTransaction();
 
     try {
       const model = await this.db
@@ -645,10 +676,7 @@ class Card {
       return;
     }
 
-    console.log('removeStaticModelStage.modelId', modelId)
-    console.log('removeStaticModelStage.modelStage', modelStage)
-
-    const connection = await this.db.beginTransation();
+    const connection = await this.db.beginTransaction();
 
     try {
       const model = await this.db
@@ -703,24 +731,14 @@ class Card {
     if (!stageName || !action) {
       return;
     }
-
-    console.log('changeHistoricalModelStage.modelId', modelId)
-    console.log('changeHistoricalModelStage.modelStage', modelStage)
-    console.log('changeHistoricalModelStage.action', action)
-
-    const { rows: activeStages = [] } = await this.db.execute({
-      sql: `
-      SELECT id, stage
-      FROM model_stage
-      WHERE model_id = :model_id
-        AND effective_to = TO_TIMESTAMP('9999-12-31 23:59:59', 'YYYY-MM-DD HH24:MI:SS')
-    `,
-      args: { model_id: modelId },
-    });
-
-    const trx = await this.db.beginTransation();
+    
+    const trx = await this.db.beginTransaction();
 
     try {
+      await this.lockModelForUpdate(modelId, trx);
+
+      const activeStages = await this.getActiveStages(modelId, trx);
+
       if (action === 'add') {
         const exists = activeStages.some(({ STAGE }) => STAGE === stageName);
         if (exists) {
@@ -731,8 +749,8 @@ class Card {
         await this.db.executeWithConnection({
           connection: trx,
           sql: `
-          INSERT INTO model_stage (model_id, stage, effective_from, effective_to)
-          VALUES (:model_id, :stage, current_timestamp(0), TO_TIMESTAMP('9999-12-31 23:59:59', 'YYYY-MM-DD HH24:MI:SS'))
+          INSERT INTO model_stage_source (model_id, stage, effective_from, effective_to, source_system)
+          VALUES (:model_id, :stage, current_timestamp(0), TO_TIMESTAMP('9999-12-31 23:59:59', 'YYYY-MM-DD HH24:MI:SS'), 'Camunda')
         `,
           args: { model_id: modelId, stage: stageName },
         });
@@ -751,7 +769,7 @@ class Card {
         for (const { ID } of toClose) {
           await this.db.executeWithConnection({
             connection: trx,
-            sql: `UPDATE model_stage SET effective_to = current_timestamp(0) WHERE id = :id`,
+            sql: `UPDATE model_stage_source SET effective_to = current_timestamp(0) WHERE id = :id`,
             args: { id: ID },
           });
         }
@@ -761,27 +779,7 @@ class Card {
       }
 
       if (action === 'change') {
-        const keepStage = activeStages.find(({ STAGE }) => STAGE === stageName);
-        const stagesToClose = activeStages.filter(({ STAGE }) => STAGE !== stageName);
-
-        for (const { ID } of stagesToClose) {
-          await this.db.executeWithConnection({
-            connection: trx,
-            sql: `UPDATE model_stage SET effective_to = current_timestamp(0) WHERE id = :id`,
-            args: { id: ID },
-          });
-        }
-
-        if (!keepStage) {
-          await this.db.executeWithConnection({
-            connection: trx,
-            sql: `
-            INSERT INTO model_stage (model_id, stage, effective_from, effective_to)
-            VALUES (:model_id, :stage, current_timestamp(0), TO_TIMESTAMP('9999-12-31 23:59:59', 'YYYY-MM-DD HH24:MI:SS'))
-          `,
-            args: { model_id: modelId, stage: stageName },
-          });
-        }
+        await this.doChangeStage(modelId, stageName, activeStages, trx);
 
         await this.db.commitTransaction(trx);
         return;
@@ -795,6 +793,53 @@ class Card {
       throw err;
     }
   };
+
+  lockModelForUpdate = async (modelId, connection) => {
+    await this.db.executeWithConnection({
+      connection: connection,
+      sql: sql.selectModelForUpdate,
+      args: { model_id: modelId },
+    });
+  }
+
+  getActiveStages = async (modelId, connection) => {
+    const { rows: activeStages = [] } = await this.db.executeWithConnection({
+        connection: connection,
+        sql: `
+        SELECT id, stage
+        FROM model_stage_source
+        WHERE model_id = :model_id
+          AND source_system = 'Camunda'
+          AND effective_to = TO_TIMESTAMP('9999-12-31 23:59:59', 'YYYY-MM-DD HH24:MI:SS')
+      `,
+        args: { model_id: modelId },
+      });
+    return activeStages;
+  }
+
+  doChangeStage = async (modelId, stageName, activeStages, connection) => {
+    const keepStage = activeStages.find(({ STAGE }) => STAGE === stageName);
+    const stagesToClose = activeStages.filter(({ STAGE }) => STAGE !== stageName);
+
+    for (const { ID } of stagesToClose) {
+      await this.db.executeWithConnection({
+        connection: connection,
+        sql: `UPDATE model_stage_source SET effective_to = current_timestamp(0) WHERE id = :id`,
+        args: { id: ID },
+      });
+    }
+
+    if (!keepStage) {
+      await this.db.executeWithConnection({
+        connection: connection,
+        sql: `
+        INSERT INTO model_stage_source (model_id, stage, effective_from, effective_to, source_system)
+        VALUES (:model_id, :stage, current_timestamp(0), TO_TIMESTAMP('9999-12-31 23:59:59', 'YYYY-MM-DD HH24:MI:SS'), 'Camunda')
+      `,
+        args: { model_id: modelId, stage: stageName },
+      });
+    }
+  }
 
   /**
    * Validates the consistency of a model's state between the database and Camunda.
@@ -944,6 +989,100 @@ class Card {
       throw new Error(`Failed to get repo status by model ${modelId}. Boolean value expected, got ${status?.model_repo_is_created}`);
     }
   };
+
+  closeStageOverrides = async (modelId, connection = null) => {
+    if (!modelId) {
+      throw new Error('modelId is required to close stage overrides');
+    }
+
+    const execFn = connection ? this.db.executeWithConnection : this.db.execute;
+
+    try {
+      const resultOverrides = await execFn.call(this.db, {
+        connection: connection,
+        sql: sql.closeStageOverrides,
+        args: { model_id: modelId },
+      });
+
+      const resultSource = await execFn.call(this.db, {
+        connection: connection,
+        sql: sql.closeSourceStagesByOverrides,
+        args: { model_id: modelId },
+      });
+
+      // Логируем количество закрытых записей 
+      console.log(`[closeStageOverrides] Closed ${resultOverrides.rowCount} stage override(s) for model ${modelId}. 
+        ${resultSource.rowCount} source rows closed`);
+
+      return resultOverrides.rowCount;
+    } catch (err) {
+      throw new Error(`Failed to close stage overrides for model ${modelId}: ${err.message}`);
+    }
+  };
+
+  closeStatusOverrides = async (modelId, connection = null) => {
+    if (!modelId) {
+      throw new Error('modelId is required to close status overrides');
+    }
+
+    const execFn = connection ? this.db.executeWithConnection : this.db.execute;
+
+    try {
+      const resultOverrides = await execFn.call(this.db, {
+        connection: connection,
+        sql: sql.closeStatusOverrides,
+        args: { model_id: modelId },
+      });
+
+      const resultSource = await execFn.call(this.db, {
+        connection: connection,
+        sql: sql.closeSourceStatusesByOverrides,
+        args: { model_id: modelId },
+      });
+
+      console.log(`[closeStatusOverrides] Closed ${resultOverrides.rowCount} status override(s) for model ${modelId}. 
+        ${resultSource.rowCount} source rows closed`);
+
+      return resultOverrides.rowCount;
+    } catch (err) {
+      throw new Error(`Failed to close status overrides for model ${modelId}: ${err.message}`);
+    }
+  };
+
+  rollbackStageAndStatus = async ({ modelId, modelStage, modelStatus }, connection) => {
+    if (!modelId) {
+      throw new Error('modelId is required');
+    }
+
+    if (!connection) {
+      throw new Error('Connection is required for rollbackStageAndStatus');
+    }
+
+    await this.lockModelForUpdate(modelId, connection);
+
+    // Change historic stage
+    const activeStages = await this.getActiveStages(modelId, connection);
+    await this.doChangeStage(modelId, modelStage, activeStages, connection);
+
+    // Close stage overrides
+    await this.closeStageOverrides(modelId, connection);
+
+    // Change historic status
+    const activeStatuses = await this.getActiveStatuses(modelId, connection);
+    await this.doChangeStatus(modelId, modelStatus, activeStatuses, connection);
+
+    // Close status overrides
+    await this.closeStatusOverrides(modelId, connection);
+  }
+
+  getConnectionWithTransaction = () =>
+    this.db.beginTransaction();
+
+  commitTransaction = (connection) =>
+    this.db.commitTransaction(connection);
+
+  rollbackTransaction = (connection) =>
+    this.db.rollbackTransaction(connection);
 }
 
 module.exports = Card;

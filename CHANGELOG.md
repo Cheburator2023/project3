@@ -1,5 +1,252 @@
 # Semantic Versioning Changelog
 
+# [1.50.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.49.0...v1.50.0) (2026-11-17)
+
+
+### Features
+
+* typo feat ([f873c7f](https://git.sfera.inno.local:7999/SUMD/backend/commit/f873c7f2cac5f5a002886ea22c48ca61a68713cc))
+
+# [1.49.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.48.0...v1.49.0) (2026-11-11)
+
+
+### Features
+
+* блокировка полей в карточке артефакта для бизнес партнера ([54dba1c](https://git.sfera.inno.local:7999/SUMD/backend/commit/54dba1cff0917719d2ff9ec2da8458c90a183096))
+
+# [1.48.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.47.0...v1.48.0) (2026-11-05)
+
+
+### Features
+
+* restore model rollback and logging changes for r3 ([91ed261](https://git.sfera.inno.local:7999/SUMD/backend/commit/91ed261a98de2b074f7b3d1e4b2ceb8bb0d0cf97))
+
+# [1.47.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.46.0...v1.47.0) (2026-11-05)
+
+
+### Bug Fixes
+
+* поправил синтаксис values в скрипте миграции стрима ([d3a71c4](https://git.sfera.inno.local:7999/SUMD/backend/commit/d3a71c4786f6bca89b61106b36c4e9c66e5e8cd0))
+
+
+### Features
+
+* include PRJ-COMMON-26 changes in the first release ([2192310](https://git.sfera.inno.local:7999/SUMD/backend/commit/21923102d0fc716c71e08dc9595800deeafc9e59))
+* блокировка редактирования артефактов для бизнес партнера ([a775a5f](https://git.sfera.inno.local:7999/SUMD/backend/commit/a775a5f22cf4d596edb30da96f2ecd21c7fa6ab5))
+* блокировка редактирования артефактов для бизнес партнера ([71d30bd](https://git.sfera.inno.local:7999/SUMD/backend/commit/71d30bdcef839b117438142ee5fcf451b091a379))
+* блокировка редактирования артефактов для бизнес партнера ([19e9200](https://git.sfera.inno.local:7999/SUMD/backend/commit/19e92005faae0907968d0f011dc995e57e4fea91))
+* добавил ai-модели партнерств в справочник стрим-исполнитель (7) ([142bbc1](https://git.sfera.inno.local:7999/SUMD/backend/commit/142bbc15100817ecd07165ff3afbe0dc89dda8d1))
+* добавил скрипт миграции стрима партнерств в ai и rnd ([36304b8](https://git.sfera.inno.local:7999/SUMD/backend/commit/36304b81a49aa25812911a5770fccdcb53229e09))
+* добавил стрим ai-модели партнерств в mapping для ds ([e072004](https://git.sfera.inno.local:7999/SUMD/backend/commit/e0720040d737a160d7ac3c34fefb1592e3b1dc94))
+* добавление роли Бизнес партнер и Бизнес партнер стримовой ([54b031d](https://git.sfera.inno.local:7999/SUMD/backend/commit/54b031d2ad283597405eab54ee1f3a66d547e869))
+* фильтрация Бизнес партнер стримовой ([a0e0b1b](https://git.sfera.inno.local:7999/SUMD/backend/commit/a0e0b1b0e0a64f614277c310c3a7a2a3ecdc65ad))
+* фильтрация Бизнес партнер стримовой ([dcbf82d](https://git.sfera.inno.local:7999/SUMD/backend/commit/dcbf82d2d5c32ac3873a219456244b7dee120d9d))
+* фильтрация Бизнес партнер стримовой ([9c3f6bc](https://git.sfera.inno.local:7999/SUMD/backend/commit/9c3f6bc974550dbbb318ca63622828c3c3ccde07))
+
+
+### Reverts
+
+* defer model rollback and logging changes to R3 ([79a437e](https://git.sfera.inno.local:7999/SUMD/backend/commit/79a437ef2b653d5c2f342e0a6340ce32f39385d8))
+
+# [1.46.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.45.0...v1.46.0) (2026-10-30)
+
+
+### Bug Fixes
+
+* preserve Camunda error details and logging context ([18e1bfb](https://git.sfera.inno.local:7999/SUMD/backend/commit/18e1bfb6f87c2bd30e1460ebb27b75ce04291033))
+* Исправил события Аудита и Журналирования ([c63de92](https://git.sfera.inno.local:7999/SUMD/backend/commit/c63de9210ec8aa37491b6c471305fd3c14f5d122))
+
+
+### Features
+
+* improve model rollback and preserve tracing and diagnostic logging ([2716099](https://git.sfera.inno.local:7999/SUMD/backend/commit/27160999ea33d3fef6e115cb12d33a04afbb6fdf))
+* рефакторинг откатов ([a39921b](https://git.sfera.inno.local:7999/SUMD/backend/commit/a39921b536990376081b7d2eba5b64c315021fd4))
+
+# [1.45.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.44.1...v1.45.0) (2026-10-23)
+
+
+### Features
+
+* Добавил новые поля для аудита ([3258aed](https://git.sfera.inno.local:7999/SUMD/backend/commit/3258aed2894b32d63acebe859b5dd48e3a130ba1))
+* Корректировка staff_roleId и operation_description ([e07fb3b](https://git.sfera.inno.local:7999/SUMD/backend/commit/e07fb3b26800c75122ae7890e203423bd74bdd98))
+* Рефакторинг auditInitiatorHelper ([76d090a](https://git.sfera.inno.local:7999/SUMD/backend/commit/76d090a290bec62e8ccbe94d3146cffd430579fc))
+* Скорректировал channel ([72a4ffc](https://git.sfera.inno.local:7999/SUMD/backend/commit/72a4ffca081101df5ffce3bf3b1e7f389947a6c0))
+* Скорректировал initiator_channel ([513d344](https://git.sfera.inno.local:7999/SUMD/backend/commit/513d3443ad66def60c6db157d525d93e42599967))
+* Скорректировал staffId ([fc6fb06](https://git.sfera.inno.local:7999/SUMD/backend/commit/fc6fb06408027a7b40954d26d2b869ed06c8def0))
+* Скорректировал tracedFetch ([a9d43a5](https://git.sfera.inno.local:7999/SUMD/backend/commit/a9d43a5e3b804d4fc307a339a9bbbfeb1242ecdf))
+
+## [1.44.1](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.44.0...v1.44.1) (2026-10-07)
+
+
+### Bug Fixes
+
+* оптимизировал запрос по сложности алгоритма ([7ea9d04](https://git.sfera.inno.local:7999/SUMD/backend/commit/7ea9d047c24a2a872ea70d2716963e5ca99829ce))
+
+# [1.44.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.43.0...v1.44.0) (2026-10-07)
+
+
+### Features
+
+* Настроил логирование для управления DEBUG ([0485834](https://git.sfera.inno.local:7999/SUMD/backend/commit/0485834e6ff66840c0f7b454121c88bfa25f411b))
+* Скорректировал логи ([89c1729](https://git.sfera.inno.local:7999/SUMD/backend/commit/89c17292898b84228c3c68d67307b1fd5bbe2090))
+
+# [1.43.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.42.0...v1.43.0) (2026-10-02)
+
+
+### Features
+
+* Реализовал подключения к бд через TLS и mTLS, с обратной совместимостью ([939206d](https://git.sfera.inno.local:7999/SUMD/backend/commit/939206d832935b0c13fa43b49a3b54b9b06fb78b))
+* Скорректировал env ([3d1867a](https://git.sfera.inno.local:7999/SUMD/backend/commit/3d1867ab506c6bdcee52a3cede0287467e6135de))
+
+# [1.42.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.41.1...v1.42.0) (2026-09-18)
+
+
+### Features
+
+* Добавил debug ([d2a40f1](https://git.sfera.inno.local:7999/SUMD/backend/commit/d2a40f184e41c1fa9961c2df3983e5305fbfb86e))
+* Добавил OpenTelemetry ([72bc180](https://git.sfera.inno.local:7999/SUMD/backend/commit/72bc180536a3e44ad65d0bc0abd7fddb7d9d086a))
+* Добавил обёртку для external tasks ([1cb06b7](https://git.sfera.inno.local:7999/SUMD/backend/commit/1cb06b7472d8920b01f84919d9c386e557705345))
+* Исправил вызов auditClient в BpmnFinish ([bbc2ea2](https://git.sfera.inno.local:7999/SUMD/backend/commit/bbc2ea2a992c3fe96a94bf363a959290caeb6179))
+* Исправил вызов tracingContext() ([18fb772](https://git.sfera.inno.local:7999/SUMD/backend/commit/18fb772c97d75331be6daa8a0313221a06d367e0))
+* Поправил аудит ([8138bee](https://git.sfera.inno.local:7999/SUMD/backend/commit/8138bee85d68a6b57b4d79eabaa0221e0ff0d342))
+
+## [1.41.1](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.41.0...v1.41.1) (2026-09-11)
+
+
+### Bug Fixes
+
+* typo fix ([3a6cd2a](https://git.sfera.inno.local:7999/SUMD/backend/commit/3a6cd2ae85198a13c9fce8e7a47a2c36f364d4cd))
+
+# [1.41.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.40.0...v1.41.0) (2026-08-18)
+
+
+### Features
+
+* закрытие корректировок статусов при движении модели по БП ([89a6e5b](https://git.sfera.inno.local:7999/SUMD/backend/commit/89a6e5bae5765dff90f623243195e4751a49041d))
+
+# [1.40.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.39.0...v1.40.0) (2026-07-24)
+
+
+### Features
+
+* скрыть атрибуты рс с вкладки артефакты карточки модели ([e597336](https://git.sfera.inno.local:7999/SUMD/backend/commit/e59733647e39066fac823785f9813d89e8974323))
+
+# [1.39.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.38.1...v1.39.0) (2026-07-23)
+
+
+### Features
+
+* закрытие корректировок этапов ([4731d38](https://git.sfera.inno.local:7999/SUMD/backend/commit/4731d384a39dcbdb1feb78519da0ab3063d6af0d))
+
+## [1.38.1](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.38.0...v1.38.1) (2026-07-03)
+
+
+### Bug Fixes
+
+* update confirmed flag on usage confirmation save ([82d7922](https://git.sfera.inno.local:7999/SUMD/backend/commit/82d7922559ff9c6e1c30b40d2e22b525a5957136))
+
+# [1.38.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.37.0...v1.38.0) (2026-06-16)
+
+
+### Features
+
+* Добавил аудит для авторизации ([bdafd75](https://git.sfera.inno.local:7999/SUMD/backend/commit/bdafd75ad9cbce97e2d498a1a489c6999ca4c09a))
+
+# [1.37.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.36.0...v1.37.0) (2026-06-11)
+
+
+### Features
+
+* Добавил аудит в cancelModel.js и removeModel.js ([906001f](https://git.sfera.inno.local:7999/SUMD/backend/commit/906001fc3ee50fbaa31399af77331c9139b2ab37))
+* Добавил аудит в new.js ([a8b94f4](https://git.sfera.inno.local:7999/SUMD/backend/commit/a8b94f4446510f23ce07adee07f8e079ebb90247))
+* Добавил аудит для complete.js ([5aa0ae6](https://git.sfera.inno.local:7999/SUMD/backend/commit/5aa0ae6479c6e87c7749f8192b9e123c9946fbd1))
+* Добавил аудит для report ([2ece4aa](https://git.sfera.inno.local:7999/SUMD/backend/commit/2ece4aa7bbc58067723eb73c9d27f97f8356d0cf))
+* Удалил генератор событий аудита ([92c9fc0](https://git.sfera.inno.local:7999/SUMD/backend/commit/92c9fc02ed63a7bd64c7e78e4298c297892c01d0))
+
+# [1.36.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.35.0...v1.36.0) (2026-06-10)
+
+
+### Features
+
+* Аудит и генератор событий по дефолту выключены ([eeb3734](https://git.sfera.inno.local:7999/SUMD/backend/commit/eeb3734a2811ea14b765f4343358992cb40b41c7))
+
+# [1.35.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.34.2...v1.35.0) (2026-06-08)
+
+
+### Features
+
+* Аудит и генератор событий по дефолту выключены ([42c3b07](https://git.sfera.inno.local:7999/SUMD/backend/commit/42c3b07d60eb2063c463560008981933d1ba0d71))
+
+## [1.34.2](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.34.1...v1.34.2) (2026-06-05)
+
+
+### Bug Fixes
+
+* add model fks and deduplicate statuses before unique index ([05af3a8](https://git.sfera.inno.local:7999/SUMD/backend/commit/05af3a8bc34428f12d25f84a7b6a39f6b4b1403a))
+
+## [1.34.1](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.34.0...v1.34.1) (2026-06-05)
+
+
+### Bug Fixes
+
+* update-sidecar ([bd7d656](https://git.sfera.inno.local:7999/SUMD/backend/commit/bd7d656036325d08a4cfa1ada635b35e3d3e10ce))
+* механизм этапов и статусов ([581a0e4](https://git.sfera.inno.local:7999/SUMD/backend/commit/581a0e4bb89eb2794f58e39a670a9a1f1296c8c7))
+
+# [1.34.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.33.1...v1.34.0) (2026-06-03)
+
+
+### Features
+
+* Поправил отправку сообщений согласно API ([6327f85](https://git.sfera.inno.local:7999/SUMD/backend/commit/6327f85bb8296cf11689e06cdacce37fce235078))
+
+## [1.33.1](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.33.0...v1.33.1) (2026-06-03)
+
+
+### Bug Fixes
+
+* изменения истории статусов и этапов в транзакции ([0f64109](https://git.sfera.inno.local:7999/SUMD/backend/commit/0f641092db88e4fe1a1ef36df58d6b181e4f4aa0))
+
+# [1.33.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.32.0...v1.33.0) (2026-05-29)
+
+
+### Bug Fixes
+
+* add-audit ([5c5d217](https://git.sfera.inno.local:7999/SUMD/backend/commit/5c5d217046d431aaf4f89ad54eb7e45d2a9c5a24))
+* fix-audit ([38f961c](https://git.sfera.inno.local:7999/SUMD/backend/commit/38f961ca0d08027fadfc168b0f26902fc3d965d5))
+* fix-helm ([6dfdf19](https://git.sfera.inno.local:7999/SUMD/backend/commit/6dfdf1921371f0576780fe9914132cb451bbd412))
+* fix-registry-audit ([94eec29](https://git.sfera.inno.local:7999/SUMD/backend/commit/94eec29c5db633eee9d1658a99e9eef921835d98))
+* refine model state resolver override status handling ([3a1fbd4](https://git.sfera.inno.local:7999/SUMD/backend/commit/3a1fbd43e4d0c2ac33920d99b71704228890f41a))
+* доработка скрипта заполнения ([506edda](https://git.sfera.inno.local:7999/SUMD/backend/commit/506edda287d4a4a909670fd66de0431e84587ca4))
+* доработка скрипта заполнения ([e8953b3](https://git.sfera.inno.local:7999/SUMD/backend/commit/e8953b3881b3d2b44fe1ba332e3395708ba7dc44))
+* исправление опечаток в этапах и статусах 2 ([048ab60](https://git.sfera.inno.local:7999/SUMD/backend/commit/048ab60ced94e09fbc5177be1246626fd444b450))
+
+
+### Features
+
+* add model state resolver ([1d2d0bb](https://git.sfera.inno.local:7999/SUMD/backend/commit/1d2d0bb2669698dadc6d06eb6c8a69bcfad90c8d))
+* исправление опечаток в этапах и статусах ([52ad777](https://git.sfera.inno.local:7999/SUMD/backend/commit/52ad7776f121de00ba2740508473b44213169b63))
+* маппинг этапов и статусов на таски камунды ([e9fcfc5](https://git.sfera.inno.local:7999/SUMD/backend/commit/e9fcfc5366c3b0a6105ad0879da2709a6f734fc5))
+* ограничение редактирования атрибутов ([8b48637](https://git.sfera.inno.local:7999/SUMD/backend/commit/8b486376f4c22955c071a26ac033cb434b802e16))
+* переработка скрипта по итогам тестирования ([7508619](https://git.sfera.inno.local:7999/SUMD/backend/commit/7508619111943e14f55cd271dac14035f1602665))
+
+# [1.32.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.31.0...v1.32.0) (2026-05-19)
+
+
+### Features
+
+* Добавил поля ([3564ef5](https://git.sfera.inno.local:7999/SUMD/backend/commit/3564ef58e5d779bdc945f4f35c4025961b2cbf49))
+* Исправил аудит авторизации ([d4da187](https://git.sfera.inno.local:7999/SUMD/backend/commit/d4da187e29abed031f857b2190a8adf126734d70))
+
+# [1.31.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.30.0...v1.31.0) (2026-05-12)
+
+
+### Features
+
+* Добавил генератор событий ([50af143](https://git.sfera.inno.local:7999/SUMD/backend/commit/50af1430bc9615d92d6cefbfe8611eeda81cd0b2))
+* Добавил отключение аудита ([ecb5798](https://git.sfera.inno.local:7999/SUMD/backend/commit/ecb5798a12fa5231b08d7bdd7db75308e47ff47d))
+* Добавил ретрай ([623e01b](https://git.sfera.inno.local:7999/SUMD/backend/commit/623e01bb74687afcec663df78767ada62bf1ebfe))
+* Убрал AbortController ([a18570e](https://git.sfera.inno.local:7999/SUMD/backend/commit/a18570e9e891fc0f663d51fbae4b6529585d807b))
+
 # [1.30.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.29.0...v1.30.0) (2026-05-04)
 
 

@@ -1,8 +1,9 @@
 const moment = require("moment");
 const { Variables } = require("camunda-external-task-client-js");
 const { model_status } = require("../../../common/status-map");
-const { getLastActiveStatus } = require("../../../common/status-helpers");
+const { getLastActiveStatus, acquireStageAndStatusFromCamunda } = require("../../../common/status-helpers");
 const auditClient = require('../../../utils/audit/auditClient');
+const AuditInitiatorHelper = require('../../../utils/audit/auditInitiatorHelper');
 const tslgLogger = require('../../../utils/logger');
 
 class System {
@@ -11,59 +12,74 @@ class System {
     this.db = db;
   }
 
-  endEvent = async ({ task, taskService }) => {
-    try {
-      console.log("Remove parallel call activity");
-      const instance = task.variables.get("instance");
-      const processInstances = await this.bpmn.processInstances();
-      const process = processInstances.find(
-        (i) =>
-          i.rootProcessInstanceId == instance &&
-          (i.processDefinitionKey == "monitoring" ||
-            i.processDefinitionKey == "validation")
-      );
-      console.log(JSON.stringify(process));
-      await this.bpmn.deleteProcess(process.id);
-    } catch (e) {
-      console.log(e);
-    }
-    await taskService.complete(task);
-    auditClient.send('SUMD_TASKCOMPLETE', 'SUCCESS', {
-        taskId: task.id,
-        taskName: 'endEvent',
-    }).catch(err => tslgLogger.error('Ошибка отправки аудита завершения задачи','AuditError', err));
-  };
+    endEvent = async ({task, taskService}) => {
+        let correlationId;
+        const initiator = AuditInitiatorHelper.build({}, {
+            channel: 'service',
+            sub: 'system',
+            method: 'endEvent',
+        });
+        try {
+            correlationId = await auditClient.start('SUMD_TASKCOMPLETE', initiator, {taskId: task.id});
+            tslgLogger.log('info',"Remove parallel call activity","Информация");
+            const instance = task.variables.get("instance");
+            const processInstances = await this.bpmn.processInstances();
+            const process = processInstances.find(
+                (i) =>
+                    i.rootProcessInstanceId == instance &&
+                    (i.processDefinitionKey == "monitoring" ||
+                        i.processDefinitionKey == "validation")
+            );
+            console.log(JSON.stringify(process));
+            await this.bpmn.deleteProcess(process.id);
+            await taskService.complete(task);
+            await auditClient.success('SUMD_TASKCOMPLETE', correlationId, initiator, {taskId: task.id});
+        } catch (error) {
+            await auditClient.failure('SUMD_TASKCOMPLETE', correlationId, error, initiator, {taskId: task.id});
+            tslgLogger.error(`endEvent error: ${error.message}`, 'Ошибка', error, {
+                system: 'System',
+                task: task,
+                status: model_status
+            });
+        }
+    };
 
-  // Update model data in DB
-  updateModelInfo = async ({ task, taskService }) => {
-    try {
-      const { model, model_stage } = task.variables.getAll();
+    // Update model data in DB
+    updateModelInfo = async ({ task, taskService }) => {
+        let correlationId;
+        const initiator = AuditInitiatorHelper.build({}, {
+            channel: 'service',
+            sub: 'system',
+            method: 'updateModelInfo',
+        });
+        try {
+            const { model, model_stage } = task.variables.getAll();
+            correlationId = await auditClient.start('SUMD_CANCELMODEL', initiator, { modelId: model });
 
-      // Set model_is_active_flg to 0 in models table
-      await this.db.card.cancel({ model });
+            // Set model_is_active_flg to 0 in models table
+            await this.db.card.cancel({ model });
 
-      // Отправка аудита: отмена разработки
-      auditClient.send('SUMD_CANCELMODEL','SUCCESS', {
-          modelId: model,
-      }).catch(err => {
-          tslgLogger.error('Ошибка отправки аудита отмены разработки', 'AuditError', err);
-      });
+            // Replace all stages, including parallel ones, with the current stage
+            await this.db.card.changeStage({
+                modelId: model,
+                modelStage: model_stage ? model_stage : null,
+            });
 
-      // Replace all stages, including parallel ones, with the current stage
-      await this.db.card.changeStage({
-        modelId: model,
-        modelStage: model_stage ? model_stage : null,
-      });
-
-      await taskService.complete(task);
-    } catch (e) {
-      throw e;
-    }
-  };
+            await taskService.complete(task);
+            await auditClient.success('SUMD_CANCELMODEL', correlationId, initiator, { modelId: model });
+        } catch (error) {
+            await auditClient.failure('SUMD_CANCELMODEL', correlationId, error, initiator, { modelId: task.variables.get("model") });
+            tslgLogger.error(`updateModelInfo error: ${error.message}`, 'Ошибка', error, {
+                system: 'System',
+                task: task,
+                status: model_status
+            });
+        }
+    };
 
   // Validates the consistency of a model's state between the database and Camunda. Add result to process variables
   healthCheck = async ({ task, taskService }) => {
-    console.log("Starting health check model...");
+    tslgLogger.log('info',"Starting health check model...","Информация");
 
     const { model } = task.variables.getAll();
 
@@ -90,7 +106,7 @@ class System {
   // Suspend all active process instances
   suspend = async ({ task, taskService }) => {
     try {
-      console.log("Starting suspending model...");
+      tslgLogger.log('info',"Starting suspending model...","Информация");
 
       const { model } = task.variables.getAll();
 
@@ -100,14 +116,18 @@ class System {
       });
 
       await taskService.complete(task);
-    } catch (e) {
-      console.error(e);
+    } catch (error) {
+        tslgLogger.error(`Suspend error: ${error.message}`, 'Ошибка', error, {
+            system: 'System',
+            task: task,
+            status: model_status
+        });
     }
   };
 
   bpmnStart = async ({ task, taskService }) => {
     const variables = task.variables.getAll();
-    console.sys("Инициализация Бизнес процесса");
+    tslgLogger.log('info',"Инициализация Бизнес процесса","Информация");
 
     try {
       const checkInstance = await this.db.instance.id(task.processInstanceId);
@@ -127,68 +147,138 @@ class System {
         key: variables.key,
       });
       await taskService.complete(task);
+
+      const {modelStage: modelStage, modelStatus: modelStatus} = await acquireStageAndStatusFromCamunda(
+        task.id,
+        task.activityId,
+        task.processDefinitionId,
+        variables,
+        {
+          bpmn: this.bpmn,
+          db: this.db,
+        },
+      );
+
       await this.db.card.addStage({
         modelId: variables.model,
-        modelStage: variables.model_stage,
+        modelStage: modelStage,
       });
-      if ("model_status" in variables) {
+      if (modelStatus) {
         await this.db.card.changeStatus({
           modelId: variables.model,
-          modelStatus: variables.model_status ? variables.model_status : null,
+          modelStatus: modelStatus ? modelStatus : null,
         });
       }
-    } catch (e) {
-      console.sys(e);
+    } catch (error) {
+      tslgLogger.error(`bpmnStart error: ${error.message}`, 'Ошибка', error, {
+          system: 'System',
+          task: task,
+          status: model_status
+      });
     }
   };
 
-  bpmnFinish = async ({ task, taskService }) => {
-    const variables = task.variables.getAll();
-    console.sys("Завершение Бизнес процесса");
-    try {
-      await this.db.instance.finish({
-        model: variables.model,
-        instance: task.processInstanceId,
-        key: variables.key,
-      });
-      await taskService.complete(task);
-      await this.db.card.removeStage({
-        modelId: variables.model,
-        modelStage: variables.model_stage,
-      });
-      if ("model_status" in variables && variables.model_status) {
-        await this.db.card.changeStatus({
-          modelId: variables.model,
-          modelStatus: variables.model_status ? variables.model_status : null,
+    /**
+     * Завершает бизнес-процесс в Camunda, обновляет статус и этап модели в БД,
+     * отправляет аудит. Обрабатывает ошибки и гарантирует наличие traceId/spanId.
+     */
+    bpmnFinish = async ({ task, taskService }) => {
+        const variables = task.variables.getAll();
+        tslgLogger.log('info',"Завершение Бизнес процесса","Информация");
+        let correlationId;
+        const initiator = AuditInitiatorHelper.build({}, {
+            channel: 'service',
+            sub: 'system',
+            method: 'bpmnFinish',
         });
-        // проставляем флаг активности если модель перешла в архив (для моделей со статусом из камунды)
-        if (variables.model_status === 'Архив') {
-          await this.db.card.editActiveStatus({MODEL_ID: variables.model, MODELS_IS_ACTIVE_FLG: 0});
+
+        try {
+            // Явно извлекаем modelId с проверкой на undefined
+            const modelId = variables?.model;
+            if (!modelId) {
+                throw new Error('Model ID is missing in task variables');
+            }
+
+            // Старт аудита с передачей modelId и taskId
+            correlationId = await auditClient.start('SUMD_TASKCOMPLETE', initiator, {
+                modelId: modelId,
+                taskId: task.id
+            });
+
+            // Завершаем инстанс в БД
+            await this.db.instance.finish({
+                model: modelId,
+                instance: task.processInstanceId,
+                key: variables.key,
+            });
+
+            // Завершаем задачу в Camunda
+            await taskService.complete(task);
+
+            // Получаем статус и этап из Camunda (или маппинга)
+            const { modelStage, modelStatus } = await acquireStageAndStatusFromCamunda(
+                task.id,
+                task.activityId,
+                task.processDefinitionId,
+                variables,
+                {
+                    bpmn: this.bpmn,
+                    db: this.db,
+                },
+            );
+
+            // Обновляем этап модели (удаляем завершённый этап)
+            if (modelStage) {
+                await this.db.card.removeStage({
+                    modelId: modelId,
+                    modelStage: modelStage,
+                });
+            }
+
+            // Обновляем статус модели
+            if (modelStatus) {
+                await this.db.card.changeStatus({
+                    modelId: modelId,
+                    modelStatus: modelStatus,
+                });
+                // проставляем флаг активности если модель перешла в архив (для моделей со статусом из камунды)
+                if (modelStatus === 'Архив') {
+                    await this.db.card.editActiveStatus({ MODEL_ID: modelId, MODELS_IS_ACTIVE_FLG: 0 });
+                }
+            } else {
+                // Если статус не получен из Camunda, проверяем артефакты
+                const currentModelStatus = await this.db.card.getCurrentModelStatus(modelId);
+                if (currentModelStatus?.artefacts_model_status?.split(';').includes('Архив')) {
+                    await this.db.card.editActiveStatus({ MODEL_ID: modelId, MODELS_IS_ACTIVE_FLG: 0 });
+                }
+            }
+
+            // Успешное завершение – аудит SUCCESS
+            await auditClient.success('SUMD_TASKCOMPLETE', correlationId, initiator, {
+                modelId: modelId,
+                taskId: task.id
+            });
+
+        } catch (error) {
+            // Обработка ошибки: отправка FAILURE с fallback-значением modelId
+            const modelId = variables?.model || 'unknown';
+            await auditClient.failure('SUMD_TASKCOMPLETE', correlationId, error, initiator, {
+                modelId: modelId,
+                taskId: task.id,
+                error: error.message,
+            });
+            tslgLogger.error(`bpmnFinish error: ${error.message}`, 'Ошибка', error,{
+                system: 'System',
+                task: task,
+                status: model_status
+                });
+            // Ошибка НЕ пробрасывается дальше, чтобы external task не зависал
         }
-      } else {
-        const model = await this.db.card.getCurrentModelStatus(model);
-        // проставляем флаг активности если модель перешла в архив (для моделей со статусом по артефактам)
-        if (model.artefacts_model_status && model.artefacts_model_status.split(';').includes('Архив')) {
-          await this.db.card.editActiveStatus({MODEL_ID: variables.model, MODELS_IS_ACTIVE_FLG: 0});
-        }
-      }
-      auditClient.send('SUMD_TASKCOMPLETE', 'SUCCES', {
-          modelId: variables.model,
-          processInstanceId: task.processInstanceId,
-      }).catch(err => tslgLogger.error('Ошибка отправки аудита завершенния задачи','AuditError', err));
-    } catch (e) {
-        console.sys(e);
-        auditClient.send('SUMD_TASKCOMPLETE', 'FAILURE', {
-            modeldev_name,
-            error: error.message,
-            source: 'AutoML',
-        }).catch(err => tslgLogger.error('Ошибка отправки аудита ошибки завершения задачи', 'AuditError', err));
-    }
-  };
+    };
 
   bpmnStatus = async ({ task, taskService }) => {
     const variables = task.variables.getAll();
-    console.sys("Смена статуса модели");
+    tslgLogger.log('info',"Смена статуса модели","Информация");
     try {
       if ("model_status" in variables) {
         await this.db.card.changeStatus({
@@ -197,8 +287,12 @@ class System {
         });
       }
       await taskService.complete(task);
-    } catch (e) {
-      console.sys(e);
+    } catch (error) {
+      tslgLogger.error(`bpmnFinish error: ${error.message}`, 'Ошибка', error,{
+          system: 'System',
+          task: task,
+          status: model_status
+      });
     }
   };
 
@@ -214,8 +308,12 @@ class System {
           )
         );
       await taskService.complete(task);
-    } catch (e) {
-      console.sys(e);
+    } catch (error) {
+        tslgLogger.error(`putJobDue error: ${error.message}`, 'Ошибка', error,{
+            system: 'System',
+            task: task,
+            status: model_status
+        });
     }
   };
 
@@ -245,8 +343,12 @@ class System {
         need_model_ops: !filteredValues.includes(status)
       });
       await taskService.complete(task, processVariables);
-    } catch (e) {
-      console.sys(e);
+    } catch (error) {
+        tslgLogger.error(`needModelOps error: ${error.message}`, 'Ошибка', error,{
+            system: 'System',
+            task: task,
+            status: model_status
+        });
     }
   };
 }

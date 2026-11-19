@@ -1,4 +1,6 @@
 const xlsx = require('excel4node')
+const auditClient = require('../../../utils/audit/auditClient');
+const AuditInitiatorHelper = require('../../../utils/audit/auditInitiatorHelper');
 
 const status = {
   main: "Процесс родитель",
@@ -56,9 +58,28 @@ const cutWorksheetName = (name) => {
 };
 
 module.exports = async (req, res, next) => {
+    // Формирование информации об инициаторе для аудита
+    const initiatorInfo = AuditInitiatorHelper.build(
+        req.context,
+        {
+            channel: 'service',
+            url: req.url,
+            method: req.method,
+        }
+    );
+    let correlationId;
+
     try {
         const { report, params } = req.body
         const { db, user } = req.context
+
+        // Старт аудита – начало генерации отчета
+        correlationId = await auditClient.start(
+            'SUMD_UPLOADREPORT',
+            initiatorInfo,
+            { reportName: report, params: JSON.stringify(params) }
+        );
+
         // Get Data by report name
         const { pagesHeaders, pagesData } = await db.report[report](params, user)
 
@@ -87,8 +108,26 @@ module.exports = async (req, res, next) => {
             }, null)
         })
 
+        // Успешное завершение – отправка аудита SUCCESS
+        await auditClient.success(
+            'SUMD_UPLOADREPORT',
+            correlationId,
+            initiatorInfo,
+            { reportName: report }
+        );
+
         wb.write('report.xlsx', res)
     } catch (error) {
+        // Ошибка – отправка аудита FAILURE
+        if (correlationId) {
+            await auditClient.failure(
+                'SUMD_UPLOADREPORT',
+                correlationId,
+                error,
+                initiatorInfo,
+                {reportName: req.body?.report, errorMessage: error.message}
+            );
+        }
         console.error('Error generating report:', error.message)
         res.status(500).json({
             error: 'An error occurred while generating the report. Please try again later.',
