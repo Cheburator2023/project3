@@ -187,10 +187,11 @@ class Bpmn {
     });
 
     // Tree modification
-    modify = async (data, index = 0) => {
+    modify = async (data, index = 0, requestContext = {}) => {
         let correlationId;
-        const initiatorInfo = AuditInitiatorHelper.build(this.context, {
-            channel: 'service',
+        const channel = requestContext && requestContext.user ? undefined : 'service';
+        const initiatorInfo = AuditInitiatorHelper.build(requestContext, {
+            channel,
             method: 'modify',
             url: '/bpmn/modify',
         });
@@ -201,7 +202,7 @@ class Bpmn {
           const treeEl = data[index];
           const {processInstanceId, activityId, endTime} = treeEl;
 
-          if (!endTime) return this.modify(data, index + 1);
+          if (!endTime) return this.modify(data, index + 1, requestContext);
           // First modification
           if (index === 0) {
               const activityData = await this.activity(processInstanceId);
@@ -215,7 +216,7 @@ class Bpmn {
               });
 
               await this.modification(processInstanceId, cancelActivity, activityId);
-              return this.modify(data, index + 1);
+              return this.modify(data, index + 1, requestContext);
           }
 
             // Get new Instance
@@ -255,7 +256,7 @@ class Bpmn {
               targetActivityId: activityId,
               modelId: modelId
           });
-          return this.modify(data, index + 1);
+          return this.modify(data, index + 1, requestContext);
       } catch (error) {
           await auditClient.failure('SUMD_ROLLBACKMODEL', correlationId, error, initiatorInfo, {
               processInstanceId: data[0]?.processInstanceId,
