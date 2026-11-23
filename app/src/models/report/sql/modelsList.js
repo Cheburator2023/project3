@@ -420,7 +420,7 @@ where (
           from
             artefact_realizations ar
             inner join models m on ar.model_id = m.model_id
-            and m.models_is_active_flg = '1'
+            and (:includes_archive_models = '1' or m.models_is_active_flg = '1')
           where
             ar.artefact_id = 67
             and ar.effective_to = to_timestamp(
@@ -445,7 +445,7 @@ where (
           from
             artefact_realizations ar
             inner join models m on ar.model_id = m.model_id
-            and m.models_is_active_flg = '1'
+            and (:includes_archive_models = '1' or m.models_is_active_flg = '1')
           where
             ar.artefact_id = 173
             and ar.effective_to = to_timestamp(
@@ -470,7 +470,7 @@ where (
           from
             artefact_realizations ar
             inner join models m on ar.model_id = m.model_id
-            and m.models_is_active_flg = '1'
+            and (:includes_archive_models = '1' or m.models_is_active_flg = '1')
           where
             ar.artefact_id = 73
             and ar.effective_to = to_timestamp(
@@ -495,7 +495,7 @@ where (
           from
             artefact_realizations ar
             inner join models m on ar.model_id = m.model_id
-            and m.models_is_active_flg = '1'
+            and (:includes_archive_models = '1' or m.models_is_active_flg = '1')
           where
             ar.artefact_id = 57
             and ar.effective_to = to_timestamp(
@@ -520,7 +520,7 @@ where (
           from
             artefact_realizations ar
             inner join models m on ar.model_id = m.model_id
-            and m.models_is_active_flg = '1'
+            and (:includes_archive_models = '1' or m.models_is_active_flg = '1')
           where
             ar.artefact_id = 69
             and ar.effective_to = to_timestamp(
@@ -545,7 +545,7 @@ where (
           from
             artefact_realizations ar
             inner join models m on ar.model_id = m.model_id
-            and m.models_is_active_flg = '1'
+            and (:includes_archive_models = '1' or m.models_is_active_flg = '1')
           where
             ar.artefact_id = 7
             and ar.effective_to = to_timestamp(

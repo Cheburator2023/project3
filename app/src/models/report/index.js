@@ -82,6 +82,7 @@ class Report {
         sql: sql.modelsCountByStagesAndDepartments,
         args: {
           artefactId: 6,
+          onlyActualFlg: "0",
         },
       })
       .then(formatModelsDepartmentsResult);
@@ -92,6 +93,7 @@ class Report {
         sql: sql.modelsCountByStagesAndDepartments,
         args: {
           artefactId: 7,
+          onlyActualFlg: "1",
         },
       })
       .then(formatModelsDepartmentsResult)
