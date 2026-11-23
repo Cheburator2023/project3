@@ -1,4 +1,7 @@
 const getUserName = require("./helpers");
+const {
+  isBusinessPartner,
+} = require('../../../../../utils/permissions/businessPartnerRestrictions');
 const tslgLogger = require("../../../../../utils/logger");
 
 // This array contains bpmn key ids that are linked to the model state transition schemas.
@@ -316,6 +319,11 @@ const checkModelFinalStatus = async (modelId, context) => {
 
 module.exports = async (root, { activity }, context) => {
   try {
+    // PRJ-COMMON-26: Бизнес-партнеру (mipm/mipm_lead) недоступен откат по бизнес-процессу
+    if (isBusinessPartner(context.user)) {
+      return null;
+    }
+
     const { MODEL_ID, MODELS_IS_ACTIVE_FLG, DEPLOYMENT_ID } = await getModelInfo(
       activity,
       context
@@ -412,7 +420,7 @@ module.exports = async (root, { activity }, context) => {
       // 5. Изменяем Camunda до COMMIT БД; вызов Camunda не входит в транзакцию PostgreSQL.
       tslgLogger.debug('Applying Camunda process modification', 'ОткатМодели', rollbackLogData);
       modificationAttempted = true;
-      const modifyResult = await context.bpmn.modify(activity);
+      const modifyResult = await context.bpmn.modify(activity,0,context);
 
       const activeTaskAfterRollback = await getActiveTaskAfterRollback(MODEL_ID, context);
 
