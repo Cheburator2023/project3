@@ -4,6 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "test": "node --test",
     "dev": "nodemon src/index.js",
     "dev:docker": "docker run --rm -it -p 4000:4000 -v $PWD:/app/ --user \"$(id -u):$(id -g)\" nodejs npm run dev",
     "start": "node src/index.js"

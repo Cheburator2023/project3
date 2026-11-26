@@ -67,6 +67,8 @@ const RESTRICTED_MIPM_ARTEFACT_LABELS = [
   'model_risk_type', // Вид / подвид риска (797)
   'model_indicator', // Индикатор модели (784)
   'validity_approve', // Решение об утверждении Модели / РС (787)
+  'digital_assistant', // Цифровой помощник (922)
+  'personal_data_flg', // Наличие персональных данных по модели (923)
 ];
 
 /**
