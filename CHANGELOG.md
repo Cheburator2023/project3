@@ -1,5 +1,31 @@
 # Semantic Versioning Changelog
 
+# [1.52.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.51.0...v1.52.0) (2026-11-27)
+
+
+### Bug Fixes
+
+* доработки boolean кнопок для цифрового помощника ([f962c4a](https://git.sfera.inno.local:7999/SUMD/backend/commit/f962c4acebc4572062592d511fa7304344a0ca1b))
+
+
+### Features
+
+* обработка boolean-артефакта без словаря да/нет ([e095eca](https://git.sfera.inno.local:7999/SUMD/backend/commit/e095eca3ba747f7e9dbad3d9708c43f52f2d8fb7))
+* обработка boolean-артефакта без словаря да/нет ([95ef8dc](https://git.sfera.inno.local:7999/SUMD/backend/commit/95ef8dcc3029a94ce537841a8b71330eaf01ddf4))
+
+# [1.51.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.50.0...v1.51.0) (2026-11-23)
+
+
+### Bug Fixes
+
+* exclude technical recalibrations from model reports ([d8cf32c](https://git.sfera.inno.local:7999/SUMD/backend/commit/d8cf32c756dd1d3dca4f5272d1d587dafee968a0))
+
+
+### Features
+
+* Добавил context в modify ([29afbc7](https://git.sfera.inno.local:7999/SUMD/backend/commit/29afbc77cfba9b750ea0ed94e3345d46a35340d0))
+* Скорректировал получение контекста из Camunda ([522e622](https://git.sfera.inno.local:7999/SUMD/backend/commit/522e6224b512d7ee58e16bceb0abad16d663037f))
+
 # [1.50.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.49.0...v1.50.0) (2026-11-17)
 
 

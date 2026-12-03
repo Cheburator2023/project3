@@ -420,7 +420,7 @@ module.exports = async (root, { activity }, context) => {
       // 5. Изменяем Camunda до COMMIT БД; вызов Camunda не входит в транзакцию PostgreSQL.
       tslgLogger.debug('Applying Camunda process modification', 'ОткатМодели', rollbackLogData);
       modificationAttempted = true;
-      const modifyResult = await context.bpmn.modify(activity);
+      const modifyResult = await context.bpmn.modify(activity,0,context);
 
       const activeTaskAfterRollback = await getActiveTaskAfterRollback(MODEL_ID, context);
 
