@@ -1,5 +1,16 @@
 # Semantic Versioning Changelog
 
+## [1.52.1](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.52.0...v1.52.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* актуализация значений Стрим Исполнитель ([5a84c61](https://git.sfera.inno.local:7999/SUMD/backend/commit/5a84c617b1241718106eb91f8dd49c72a868d392))
+* отчет о разрабтке ([bdd2b9a](https://git.sfera.inno.local:7999/SUMD/backend/commit/bdd2b9aadcd7bfc73f6d1914d827ee3daf024fd0))
+* поправил неверный sum id у target в sumrm config ([b01af5e](https://git.sfera.inno.local:7999/SUMD/backend/commit/b01af5e1a134701b6ccad486e7576e81ee0d7f9a))
+* поправил сравнение дат при склейке истории с сурм ([8337bd3](https://git.sfera.inno.local:7999/SUMD/backend/commit/8337bd34402101253741926723868ab047c9d0df))
+* убрал дубли и неправильную сортировку в истории артефактов сум ([3bd939e](https://git.sfera.inno.local:7999/SUMD/backend/commit/3bd939e5b169d89bec0225926d0c6e1adcde838e))
+
 # [1.52.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.51.0...v1.52.0) (2026-11-27)
 
 
