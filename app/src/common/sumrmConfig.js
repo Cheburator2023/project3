@@ -14,6 +14,8 @@ const ARTEFACT_ID_MAPPING = {
     '914': '2660', // output_table artefact - Sum ID 914 maps to SumRM ID 2660
     '915': '2661', // allocation_assessment_class artefact - Sum ID 915 maps to SumRM ID 2661
     '916': '2662', // allocation_assessment_parameters artefact - Sum ID 916 maps to SumRM ID 2662
+    '60': '2043', // target artefact - Sum ID 60 (tech_label target_variable) maps to SumRM ID 2043. NOT 277 (its tech_label is literally 'target', same name as in SumRM, but it's a different, unused artefact)
+    '809': '2042', // data_source_description artefact - Sum artefact "datamart_desc" (id 809) maps to SumRM ID 2042
 }
 
 // Get SumRM artefact IDs from the mapping
