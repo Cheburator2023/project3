@@ -1,3 +1,8 @@
+const isSameArtefactValue = (left, right) =>
+  String(left.ARTEFACT_VALUE_ID ?? '') === String(right.ARTEFACT_VALUE_ID ?? '')
+  && (left.ARTEFACT_STRING_VALUE || null) === (right.ARTEFACT_STRING_VALUE || null)
+  && (left.ARTEFACT_ORIGINAL_VALUE || null) === (right.ARTEFACT_ORIGINAL_VALUE || null)
+
 module.exports = data => data
   .reduce((prev, curr) => {
     let prevItem = null
@@ -19,7 +24,11 @@ module.exports = data => data
       prev.push(curr)
       return prev
     }
-    if (curr.ARTEFACT_STRING_VALUE || curr.ARTEFACT_VALUE_ID)
-      prev[prev.length - 1].VALUES.push(currValue)
+    if (curr.ARTEFACT_STRING_VALUE || curr.ARTEFACT_VALUE_ID) {
+      const values = prev[prev.length - 1].VALUES
+      if (!values.some((item) => isSameArtefactValue(item, currValue))) {
+        values.push(currValue)
+      }
+    }
     return prev
   }, [])
