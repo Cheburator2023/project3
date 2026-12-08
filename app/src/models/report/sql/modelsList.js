@@ -384,7 +384,8 @@ from
       ah.model_id
   ) mipmname_ on m_.model_id = mipmname_.model_id
 
-where (
+where m_.model_desc IS DISTINCT FROM 'mrms_recalibration_state'
+  and (
     :includes_archive_models = '0'
     and m_.models_is_active_flg::integer = 1
     or :includes_archive_models = '1'

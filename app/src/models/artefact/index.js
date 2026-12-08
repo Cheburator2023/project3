@@ -4,6 +4,12 @@ const dbVar = require("./helpers/dbVar");
 const artefactFilter = require("./helpers/artefactFilter");
 const { mergeHistoryData, isArtefactSynced, getSumrmArtefactId } = require("./helpers/historyMerger");
 const { SYNC_CONFIG } = require("../../common/sumrmConfig");
+const {
+  DEVELOPING_REPORT_ID,
+  isFilledFile,
+  legacyReportToCopy,
+  reportRowValue,
+} = require("./helpers/copyDevelopingReport");
 
 class Artefact {
   constructor(db, integration = null) {
@@ -62,13 +68,56 @@ class Artefact {
 
   update = (args) => this.db.execute({ sql: sql.update, args });
 
-  add = ({ MODEL_ID, ARTEFACTS }) =>
-    ARTEFACTS.length > 0
-      ? this.db.executeMany({
-        sql: sql.new,
-        args: ARTEFACTS.map(dbVar(MODEL_ID)).filter(artefactFilter),
-      })
-      : true;
+  add = async ({ MODEL_ID, ARTEFACTS }) => {
+    const rows = ARTEFACTS.map(dbVar(MODEL_ID)).filter(artefactFilter);
+    if (rows.length === 0) return true;
+
+    const result = await this.db.executeMany({
+      sql: sql.new,
+      args: rows,
+    });
+    try {
+      await this.copyLegacyDevelopingReport(MODEL_ID, rows);
+    } catch (error) {
+      console.sys(
+        "SUM",
+        "[ERROR] Не удалось скопировать файл в отчет по разработке",
+        error?.message
+      );
+    }
+    return result;
+  };
+
+  copyLegacyDevelopingReport = async (MODEL_ID, artefacts) => {
+    const source = legacyReportToCopy(artefacts);
+    if (!source) return;
+
+    const { rows: openReports = [] } = await this.db.execute({
+      sql: sql.artefactRealizationById,
+      args: { artefactId: DEVELOPING_REPORT_ID, modelId: MODEL_ID },
+    });
+    if (openReports.some((row) => isFilledFile(reportRowValue(row)))) return;
+
+    if (openReports.length > 0) {
+      await this.update({
+        MODEL_ID,
+        ARTEFACT_IDS: [DEVELOPING_REPORT_ID],
+      });
+    }
+
+    await this.db.executeMany({
+      sql: sql.new,
+      args: [
+        dbVar(MODEL_ID)({
+          ARTEFACT_ID: DEVELOPING_REPORT_ID,
+          ARTEFACT_VALUE_ID: source.ARTEFACT_VALUE_ID,
+          ARTEFACT_STRING_VALUE: source.ARTEFACT_STRING_VALUE,
+          ARTEFACT_ORIGINAL_VALUE: source.ARTEFACT_ORIGINAL_VALUE,
+          CREATOR: source.CREATOR,
+        }),
+      ],
+    });
+  };
 
   addNullable = ({ MODEL_ID, ARTEFACTS }, connection = null) => {
     const execFn = connection ? this.db.executeManyWithConnection : this.db.executeMany;

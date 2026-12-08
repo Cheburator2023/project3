@@ -1,5 +1,42 @@
 # Semantic Versioning Changelog
 
+## [1.52.1](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.52.0...v1.52.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* актуализация значений Стрим Исполнитель ([5a84c61](https://git.sfera.inno.local:7999/SUMD/backend/commit/5a84c617b1241718106eb91f8dd49c72a868d392))
+* отчет о разрабтке ([bdd2b9a](https://git.sfera.inno.local:7999/SUMD/backend/commit/bdd2b9aadcd7bfc73f6d1914d827ee3daf024fd0))
+* поправил неверный sum id у target в sumrm config ([b01af5e](https://git.sfera.inno.local:7999/SUMD/backend/commit/b01af5e1a134701b6ccad486e7576e81ee0d7f9a))
+* поправил сравнение дат при склейке истории с сурм ([8337bd3](https://git.sfera.inno.local:7999/SUMD/backend/commit/8337bd34402101253741926723868ab047c9d0df))
+* убрал дубли и неправильную сортировку в истории артефактов сум ([3bd939e](https://git.sfera.inno.local:7999/SUMD/backend/commit/3bd939e5b169d89bec0225926d0c6e1adcde838e))
+
+# [1.52.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.51.0...v1.52.0) (2026-11-27)
+
+
+### Bug Fixes
+
+* доработки boolean кнопок для цифрового помощника ([f962c4a](https://git.sfera.inno.local:7999/SUMD/backend/commit/f962c4acebc4572062592d511fa7304344a0ca1b))
+
+
+### Features
+
+* обработка boolean-артефакта без словаря да/нет ([e095eca](https://git.sfera.inno.local:7999/SUMD/backend/commit/e095eca3ba747f7e9dbad3d9708c43f52f2d8fb7))
+* обработка boolean-артефакта без словаря да/нет ([95ef8dc](https://git.sfera.inno.local:7999/SUMD/backend/commit/95ef8dcc3029a94ce537841a8b71330eaf01ddf4))
+
+# [1.51.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.50.0...v1.51.0) (2026-11-23)
+
+
+### Bug Fixes
+
+* exclude technical recalibrations from model reports ([d8cf32c](https://git.sfera.inno.local:7999/SUMD/backend/commit/d8cf32c756dd1d3dca4f5272d1d587dafee968a0))
+
+
+### Features
+
+* Добавил context в modify ([29afbc7](https://git.sfera.inno.local:7999/SUMD/backend/commit/29afbc77cfba9b750ea0ed94e3345d46a35340d0))
+* Скорректировал получение контекста из Camunda ([522e622](https://git.sfera.inno.local:7999/SUMD/backend/commit/522e6224b512d7ee58e16bceb0abad16d663037f))
+
 # [1.50.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.49.0...v1.50.0) (2026-11-17)
 
 
