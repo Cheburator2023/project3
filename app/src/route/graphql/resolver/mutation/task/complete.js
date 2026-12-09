@@ -60,6 +60,7 @@ module.exports = async (root, args, context) => {
         // Insert new artefacts
         args.MODEL_ID = taskInfo.MODEL.MODEL_ID;
         args.TASK_ID = taskInfo.MODEL.TASK_ID;
+        args.ARTEFACTS = args.ARTEFACTS.map(a => ({ ...a, CREATOR: a.CREATOR || getUserName(context.user) }));
 
         const addNewArtefactStatus = await context.db
             .artefact

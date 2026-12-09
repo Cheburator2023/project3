@@ -16,9 +16,10 @@ const BOOLEAN_DEFAULT_TECH_LABELS = ['digital_assistant', 'personal_data_flg'];
  * @returns {Promise<Array>} - resulting artefacts array with defaults applied
  */
 /**
- * Checks whether the model already has an active realization of the artefact
- * (used after db.artefact.copy: copied parent realizations live in DB but are
- * absent from the incoming payload).
+ * Active realization that already holds a value.
+ * artefact.copy leaves the parent value active, and that value must not be
+ * replaced by the boolean default. copyAsTaskDefaults also opens an empty
+ * placeholder (NULL value); that placeholder is not a parent value.
  */
 const hasActiveRealization = async (db, modelId, artefactId) => {
   const res = await db.execute({
@@ -26,7 +27,11 @@ const hasActiveRealization = async (db, modelId, artefactId) => {
           FROM ARTEFACT_REALIZATIONS
           WHERE MODEL_ID = :model_id
             AND ARTEFACT_ID = :artefact_id
-            AND EFFECTIVE_TO = TO_TIMESTAMP('9999-12-3123:59:59','YYYY-MM-DDHH24:MI:SS')`,
+            AND EFFECTIVE_TO = TO_TIMESTAMP('9999-12-3123:59:59','YYYY-MM-DDHH24:MI:SS')
+            AND (
+              ARTEFACT_STRING_VALUE IS NOT NULL
+              OR ARTEFACT_VALUE_ID IS NOT NULL
+            )`,
     args: { model_id: modelId, artefact_id: artefactId },
   });
   return (res?.rows?.length ?? 0) > 0;

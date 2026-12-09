@@ -154,6 +154,69 @@ class Artefact {
     return this.add({ MODEL_ID, ARTEFACTS: parentArtefacts });
   };
 
+  copyAsTaskDefaults = async ({ PARENT_MODEL_ID, MODEL_ID, CREATOR, EXCLUDED_ARTEFACT_IDS = [], PARENT_LABEL }) => {
+    const excludedArtefactIds = new Set(EXCLUDED_ARTEFACT_IDS.map(Number));
+    const parentArtefacts = await this.db
+      .execute({
+        sql: `SELECT * FROM ARTEFACT_REALIZATIONS WHERE MODEL_ID = :PARENT_MODEL_ID  AND EFFECTIVE_TO = TO_TIMESTAMP('9999-12-3123:59:59','YYYY-MM-DDHH24:MI:SS')`,
+        args: { PARENT_MODEL_ID },
+      })
+      .then((data) =>
+        data.rows.filter(
+          (artefact) => !excludedArtefactIds.has(Number(artefact.ARTEFACT_ID))
+        )
+      );
+
+    const parentValuesToCopy = parentArtefacts
+      .map(dbVar(MODEL_ID))
+      .filter(artefactFilter)
+      .map(v => ({ ...v, CREATOR: PARENT_LABEL || CREATOR }));
+
+    const parentArtefactIds = Array.from(
+      new Set(parentValuesToCopy.map((artefact) => artefact.ARTEFACT_ID))
+    );
+
+    if (!parentArtefactIds.length) {
+      return parentArtefacts;
+    }
+
+    await this.db.executeMany({
+      sql: `
+        INSERT INTO
+        ARTEFACT_REALIZATIONS
+            (
+                MODEL_ID,
+                ARTEFACT_ID,
+                ARTEFACT_VALUE_ID,
+                ARTEFACT_STRING_VALUE,
+                ARTEFACT_ORIGINAL_VALUE,
+                CREATOR,
+                EFFECTIVE_TO
+            )
+        VALUES
+            (
+                :MODEL_ID,
+                :ARTEFACT_ID,
+                :ARTEFACT_VALUE_ID,
+                :ARTEFACT_STRING_VALUE,
+                :ARTEFACT_ORIGINAL_VALUE,
+                :CREATOR,
+                current_timestamp(0)
+            )
+      `,
+      args: parentValuesToCopy,
+    });
+    await this.addNullable({
+      MODEL_ID,
+      ARTEFACTS: parentArtefactIds.map((ARTEFACT_ID) => ({
+        ARTEFACT_ID,
+        CREATOR,
+      })),
+    });
+
+    return parentArtefacts;
+  };
+
   editArtefact = (args) =>
     this.db.execute({
       sql: sql.editArtefact,

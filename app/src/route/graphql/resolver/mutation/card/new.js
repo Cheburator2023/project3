@@ -91,7 +91,13 @@ module.exports = async (root, args, context) => {
             /* Copy artefacts from parent to new model */
             const PARENT_MODEL_ALIAS = `model${parentModelInfo.ROOT_MODEL_ID}-v${parentModelInfo.MODEL_VERSION}`;
             await context.integration.git.copy(PARENT_MODEL_ALIAS, MODEL_ALIAS);
-            await context.db.artefact.copy(args);
+            await context.db.artefact.copyAsTaskDefaults({
+                PARENT_MODEL_ID: args.PARENT_MODEL_ID,
+                MODEL_ID: args.MODEL_ID,
+                CREATOR: getUserName(context.user),
+                EXCLUDED_ARTEFACT_IDS: [905],
+                PARENT_LABEL: `inherited:model${parentModelInfo.ROOT_MODEL_ID}-v${parentModelInfo.MODEL_VERSION}`,
+            });
         } else {
             await context.integration.git.project(MODEL_ALIAS);
             await context.integration.git.repo(MODEL_ALIAS);
@@ -109,10 +115,11 @@ module.exports = async (root, args, context) => {
             args.business_customer
         );
         // Insert artefacts with defaults
+        const creator = getUserName(context.user);
         const artefactsWithDefaults = await applyCreationDefaults({
             db: context.db,
             modelId: dbNewModel.MODEL_ID,
-            artefacts: args.ARTEFACTS,
+            artefacts: args.ARTEFACTS.map(a => ({ ...a, CREATOR: a.CREATOR || creator })),
             parentModelId: args.PARENT_MODEL_ID,
         });
 
