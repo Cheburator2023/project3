@@ -1,5 +1,21 @@
 # Semantic Versioning Changelog
 
+# [1.53.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.52.1...v1.53.0) (2026-12-09)
+
+
+### Bug Fixes
+
+* актуализация значений Стрим Исполнитель ([9457326](https://git.sfera.inno.local:7999/SUMD/backend/commit/945732607b0fdf61f7b33b920aea1c44247f9cf0))
+* добавлено поле is_inherited в историю артефактов ([7a60671](https://git.sfera.inno.local:7999/SUMD/backend/commit/7a606710405c9df4f7c39f6cf06884ae425f909a))
+* дозаполнение истории статусов ([841c3e6](https://git.sfera.inno.local:7999/SUMD/backend/commit/841c3e6adac03e32026699b774d3e936a6e433de))
+* убраны дубли в истории артефактов, добавлена метка родительской модели и автор записи ([121e099](https://git.sfera.inno.local:7999/SUMD/backend/commit/121e099b737c70879dbb72d88286af8d80f2b144))
+
+
+### Features
+
+* исправлено наследование артефактов родительской модели ([64d7d77](https://git.sfera.inno.local:7999/SUMD/backend/commit/64d7d7722000e21802ba7d97467d044e108a9ad0))
+* наследование род модели ([74022e1](https://git.sfera.inno.local:7999/SUMD/backend/commit/74022e1e76bb52a996bf9d4fd3caa18def2adca9))
+
 ## [1.52.1](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.52.0...v1.52.1) (2026-12-07)
 
 
