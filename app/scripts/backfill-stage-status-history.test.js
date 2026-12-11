@@ -363,6 +363,7 @@ async function main() {
 
   await test("сборка истории: дочерний процесс, незавершённая task, маппинг, сдвиг +3", async () => {
     const modelId = "model-1";
+    let variableInstanceCalls = 0;
     const bpmn = {
       historyProcessInstanceById: async () => {
         throw new Error("historyProcessInstanceById не должен вызываться");
@@ -384,19 +385,13 @@ async function main() {
         ];
       },
       externalTasksByInstanceId: async () => [],
-      historyVariableInstancesByActivity: async (activityIds) => {
-        assert.ok(Array.isArray(activityIds));
-        assert.strictEqual(activityIds.join(","), "act-1,act-3,act-2");
-        return [
-          { activityInstanceId: "act-1", name: "model_stage", value: "Пилотирование модели" },
-          { activityInstanceId: "act-1", name: "model_status", value: "В процессе разработки" },
-          { activityInstanceId: "act-3", name: "model_stage", value: "Инициализация" },
-          { activityInstanceId: "act-3", name: "model_status", value: "В процессе разработки" },
-        ];
+      historyVariableInstancesByActivity: async () => {
+        throw new Error("historyVariableInstancesByActivity не должен вызываться");
       },
       definition: async (processDefinitionId) => ({ id: processDefinitionId, versionTag: "initial" }),
       connector: async ({ path }) => {
         assert.ok(path.indexOf("processInstanceId=model-1") === -1);
+        assert.strictEqual(path.indexOf("activityInstanceIdIn"), -1);
         if (path.indexOf("/history/activity-instance?") === 0) {
           return [
             {
@@ -432,6 +427,8 @@ async function main() {
           ];
         }
         if (path.indexOf("/history/variable-instance?") === 0) {
+          variableInstanceCalls += 1;
+          assert.ok(path.indexOf("processInstanceId=child-1") !== -1);
           return [
             {
               name: "model_deployment_approving_flg",
@@ -439,6 +436,16 @@ async function main() {
               activityInstanceId: null,
               executionId: "child-1",
             },
+            {
+              name: "model_stage",
+              value: "Не с процесса",
+              activityInstanceId: null,
+              executionId: "child-1",
+            },
+            { activityInstanceId: "act-1", name: "model_stage", value: "Пилотирование модели" },
+            { activityInstanceId: "act-1", name: "model_status", value: "В процессе разработки" },
+            { activityInstanceId: "act-3", name: "model_stage", value: "Инициализация" },
+            { activityInstanceId: "act-3", name: "model_status", value: "В процессе разработки" },
           ];
         }
         throw new Error("unexpected path " + path);
@@ -458,6 +465,7 @@ async function main() {
       },
     ];
     const loaded = await script.loadModelTasks(bpmn, modelId, mapping, new Map());
+    assert.strictEqual(variableInstanceCalls, 1);
     assert.strictEqual(loaded.errors.length, 0);
     assert.deepStrictEqual(
       loaded.tasks.map((item) => item.taskId),
