@@ -14,10 +14,11 @@ module.exports = async (root, args, context) => {
   const {
     ARTEFACT_ID,
     ARTEFACT_STRING_VALUE,
+    ARTEFACT_TECH_LABEL,
   } = ARTEFACT;
 
   // Проверяем уровень доступа текущего пользователя
-  if (!userCanWrite(context.user)) {
+  if (!userCanWrite(context.user, ARTEFACT_TECH_LABEL)) {
     throw new AuthenticationError(`Недостаточно прав для редактирования артефакта: "${ARTEFACT_ID}"`);
   }
 

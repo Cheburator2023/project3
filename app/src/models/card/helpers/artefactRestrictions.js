@@ -16,7 +16,7 @@ const {
  */
 module.exports = (data, user) =>
   data.map(({ IS_EDIT_FLG, ...rest }) => {
-    const isUserPermitted = userCanWrite(user);
+    const isUserPermitted = userCanWrite(user, rest.ARTEFACT_TECH_LABEL);
     const isEditEnabled = IS_EDIT_FLG === '1';
     const isRestricted = isRestrictedForBusinessPartner(
       user,
