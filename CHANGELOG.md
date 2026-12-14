@@ -1,5 +1,15 @@
 # Semantic Versioning Changelog
 
+## [1.53.1](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.53.0...v1.53.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* дозаполнение истории статусов ([19308a3](https://git.sfera.inno.local:7999/SUMD/backend/commit/19308a39d2eb37ba5c284fb3813d473b86461c61))
+* доработка правил редактирования атрибутов мониторинга ([89bb5b0](https://git.sfera.inno.local:7999/SUMD/backend/commit/89bb5b0b0c6bcaa244134caf54f02a8653f681e5))
+* доработка формирования отчетов и дублей в истории ([8fe4745](https://git.sfera.inno.local:7999/SUMD/backend/commit/8fe4745d2b7f0b6cfa77471c180894ef611785d0))
+* слияние с common-15 ([e505214](https://git.sfera.inno.local:7999/SUMD/backend/commit/e50521401190e5097851c24633dfd3f60e510777))
+
 # [1.53.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.52.1...v1.53.0) (2026-12-09)
 
 
