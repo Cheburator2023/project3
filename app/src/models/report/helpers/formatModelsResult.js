@@ -106,6 +106,8 @@ const formatModelsResult = ({ rows }) =>
     MODEL_CUSTOMER_DEPT_INFO: formatCustomerDeptInfo(row.MODEL_CUSTOMER_DEPT_INFO)
   }));
 
+const toNumber = (value) => Number(value) || 0;
+
 const formatModelsDepartmentsResult = ({ rows }) => {
   return rows.map(
     ({
@@ -128,22 +130,28 @@ const formatModelsDepartmentsResult = ({ rows }) => {
       VALIDATION,
       REMOVAL,
     }) => {
-      const DATA_SUM = DATA + DATA_SEARCH + DATA_PILOT + DATA_BUILD;
-      const DEVELOPMENT_SUM = MODEL + MODEL_VALIDATION;
+      const DATA_SUM =
+        toNumber(DATA) +
+        toNumber(DATA_SEARCH) +
+        toNumber(DATA_PILOT) +
+        toNumber(DATA_BUILD);
+      const DEVELOPMENT_SUM = toNumber(MODEL) + toNumber(MODEL_VALIDATION);
       const EXPLUATATION_SUM =
-        MONITORING + MONITORING_AUTO_CORRECT + VALIDATION;
+        toNumber(MONITORING) +
+        toNumber(MONITORING_AUTO_CORRECT) +
+        toNumber(VALIDATION);
       const INTEGRATION_SUM =
-        INTEGRATION +
-        INTEGRATION_DATAMART +
-        INTEGRATION_ENV_CONF +
-        INTEGRATION_TEST +
-        INTEGRATION_USER +
-        INTEGRATION_PROD;
+        toNumber(INTEGRATION) +
+        toNumber(INTEGRATION_DATAMART) +
+        toNumber(INTEGRATION_ENV_CONF) +
+        toNumber(INTEGRATION_TEST) +
+        toNumber(INTEGRATION_USER) +
+        toNumber(INTEGRATION_PROD);
 
       return {
         NAME: DEPARTMENT_NAME,
         MODELS_COUNT:
-          INITIALIZATION +
+          toNumber(INITIALIZATION) +
           DATA_SUM +
           DEVELOPMENT_SUM +
           INTEGRATION_SUM +
@@ -152,71 +160,75 @@ const formatModelsDepartmentsResult = ({ rows }) => {
         DEVELOPMENT: DEVELOPMENT_SUM,
         INTEGRATION: INTEGRATION_SUM,
         EXPLUATATION: EXPLUATATION_SUM,
-        INITIALIZATION,
-        REMOVAL,
+        INITIALIZATION: toNumber(INITIALIZATION),
+        REMOVAL: toNumber(REMOVAL),
       };
     }
   );
 };
 
-// Управление моделирования РБ => Стрим моделирование РБ
-// Управление моделирования КИБ и СМБ => Стрим моделирование КИБ и СМБ
-// Управление моделирования партнерств и ИТ-процессов => Стрим модели партнерств и платформы больших данных
-// Управление процессных и финансовых моделей => Стрим моделирование RnD
-// Управление перспективных алгоритмов машинного обучения => Стрим моделирование RnD
+// Эталонный справочник «Стрим-исполнитель»: ровно 5 стримов в фиксированном порядке
+const STREAM_NAMES = [
+  "Моделирование РБ",
+  "Разработка моделей для КМБ и КСБ",
+  "Моделирование RnD",
+  "AI-модели партнерств",
+  "Финансовое моделирование",
+];
 
-const getUnionDepartmentsStageValues = (
-  firstDepartment = {},
-  secondDepartment = {}
-) =>
-  Object.entries(firstDepartment).reduce(
-    (prevValue, [stageName, stageValue]) => {
-      return {
-        ...prevValue,
-        [stageName]: stageValue + secondDepartment[stageName],
-      };
-    },
-    {}
-  );
+// Старые (расформированные) управления и стримы => актуальные стримы.
+// Защита от расхождений справочника между средами; после фильтра актуальных
+// реализаций в SQL рабочий путь — только «Модели партнерств и платформы больших данных».
+const LEGACY_DEPARTMENT_STREAMS = {
+  "Управление моделирования РБ": "Моделирование РБ",
+  "Управление моделирования КИБ и СМБ": "Разработка моделей для КМБ и КСБ",
+  "Управление моделирования партнерств и ИТ-процессов": "AI-модели партнерств",
+  "Модели партнерств и платформы больших данных": "AI-модели партнерств",
+  "Управление перспективных алгоритмов машинного обучения": "Моделирование RnD",
+  "Управление процессных и финансовых моделей": "Моделирование RnD",
+};
 
+const STREAM_STAGE_KEYS = [
+  "MODELS_COUNT",
+  "INITIALIZATION",
+  "DATA",
+  "DEVELOPMENT",
+  "INTEGRATION",
+  "EXPLUATATION",
+  "REMOVAL",
+];
+
+// Приводит названия стримов к эталонному справочнику и суммирует показатели
 const mappingDevDepartmentsToStreams = (modelDepartments) => {
-  const formattedModelDepartments = modelDepartments.reduce(
-    (prevValue, { NAME, ...modelDepartmentStages }) => {
-      return {
-        ...prevValue,
-        [NAME]: modelDepartmentStages,
-      };
-    },
-    {}
-  );
+  const totals = STREAM_NAMES.reduce((acc, streamName) => {
+    acc[streamName] = STREAM_STAGE_KEYS.reduce((stages, key) => {
+      stages[key] = 0;
+      return stages;
+    }, {});
+    return acc;
+  }, {});
 
-  return [
-    {
-      NAME: "Стрим Моделирование РБ",
-      ...formattedModelDepartments?.["Управление моделирования РБ"],
-    },
-    {
-      NAME: "Стрим Моделирование КИБ и СМБ",
-      ...formattedModelDepartments?.["Управление моделирования КИБ и СМБ"],
-    },
-    {
-      NAME: "Стрим Модели партнерств и платформы больших данных",
-      ...formattedModelDepartments?.[
-        "Управление моделирования партнерств и ИТ-процессов"
-      ],
-    },
-    {
-      NAME: "Стрим Моделирование RnD",
-      ...getUnionDepartmentsStageValues(
-        formattedModelDepartments?.[
-          "Управление процессных и финансовых моделей"
-        ],
-        formattedModelDepartments?.[
-          "Управление перспективных алгоритмов машинного обучения"
-        ]
-      ),
-    },
-  ];
+  modelDepartments.forEach(({ NAME, ...stages }) => {
+    const streamName = LEGACY_DEPARTMENT_STREAMS[NAME] || NAME;
+    const streamTotals = totals[streamName];
+
+    if (!streamTotals) {
+      (console.sys || console.warn)(
+        "REPORT",
+        `[WARNING] Unknown stream name "${NAME}" skipped in models report`
+      );
+      return;
+    }
+
+    STREAM_STAGE_KEYS.forEach((key) => {
+      streamTotals[key] += toNumber(stages[key]);
+    });
+  });
+
+  return STREAM_NAMES.map((streamName) => ({
+    NAME: `Стрим ${streamName}`,
+    ...totals[streamName],
+  }));
 };
 
 module.exports = {
