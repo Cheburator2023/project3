@@ -21,6 +21,7 @@ const sql = `
       a_.is_edit_flg,
       a_.artefact_type_id,
       a_.artefact_business_group_id,
+      a_.is_required_flg,
       bg_.business_group_label,
       av_.artefact_value,
       av_.is_active_flg,

@@ -12,6 +12,12 @@ WITH DepartmentsWithBpmn as (
     inner join ARTEFACT_REALIZATIONS ar_ on (
         bi_.MODEL_ID = ar_.MODEL_ID
         and ar_.ARTEFACT_ID = :artefactId
+        and (
+            :onlyActualFlg = '0'
+            or ar_.effective_to = to_timestamp(
+                '9999-12-3123:59:59', 'yyyy-mm-ddhh24:mi:ss'
+            )
+        )
     )
     inner join ARTEFACT_VALUES av_ on ar_.ARTEFACT_VALUE_ID = av_.ARTEFACT_VALUE_ID
         and av_.ARTEFACT_ID = :artefactId

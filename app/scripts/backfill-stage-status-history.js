@@ -244,7 +244,21 @@ async function loadVersionTag(bpmn, cache, processDefinitionId) {
   return tag;
 }
 
-async function loadProcessFlags(bpmn, processInstanceId) {
+function indexActivityStageStatus(variables) {
+  const byActivity = new Map();
+  variables.forEach((item) => {
+    if (!item || !item.activityInstanceId) return;
+    if (item.name !== "model_stage" && item.name !== "model_status") return;
+    if (!byActivity.has(item.activityInstanceId)) byActivity.set(item.activityInstanceId, {});
+    byActivity.get(item.activityInstanceId)[item.name] = item.value;
+  });
+  return byActivity;
+}
+
+// Флаги процесса и локальные model_stage/model_status читаются одним
+// /history/variable-instance?processInstanceId=. Запрос activityInstanceIdIn
+// не используется: на истории он не укладывается в таймаут.
+async function loadProcessVariables(bpmn, processInstanceId) {
   const variables = helper.asList(
     await bpmn.connector({
       path:
@@ -252,35 +266,22 @@ async function loadProcessFlags(bpmn, processInstanceId) {
         querystring.stringify({ processInstanceId: processInstanceId }),
     })
   );
-  const picked = {
+  const flags = {
     model_deployment_approving_flg: "",
     pim_integration_flg: "",
   };
-  Object.keys(picked).forEach((name) => {
+  Object.keys(flags).forEach((name) => {
     const scoped = variables.filter((item) => {
       return item && item.name === name && (item.activityInstanceId == null || item.activityInstanceId === "");
     });
     const exact = scoped.filter((item) => item.executionId === processInstanceId);
     const chosen = (exact.length ? exact : scoped)[0];
-    if (chosen) picked[name] = chosen.value;
+    if (chosen) flags[name] = chosen.value;
   });
-  return picked;
-}
-
-async function loadActivityVariables(bpmn, activityIds) {
-  const byActivity = new Map();
-  const batchSize = 40;
-  for (let offset = 0; offset < activityIds.length; offset += batchSize) {
-    const batch = activityIds.slice(offset, offset + batchSize);
-    const data = await bpmn.historyVariableInstancesByActivity(batch, "variableName", "asc");
-    helper.asList(data).forEach((item) => {
-      if (!item || !item.activityInstanceId) return;
-      if (item.name !== "model_stage" && item.name !== "model_status") return;
-      if (!byActivity.has(item.activityInstanceId)) byActivity.set(item.activityInstanceId, {});
-      byActivity.get(item.activityInstanceId)[item.name] = item.value;
-    });
-  }
-  return byActivity;
+  return {
+    flags: flags,
+    byActivity: indexActivityStageStatus(variables),
+  };
 }
 
 function indexTopics(logs, runtimeTasks) {
@@ -316,6 +317,7 @@ async function loadModelTasks(bpmn, modelId, mappingRows, versionCache) {
   const topics = { byActivityInstance: new Map(), byProcessActivity: new Map() };
   const activities = [];
   const flagsByProcess = new Map();
+  const stageStatusByActivity = new Map();
 
   for (let i = 0; i < processes.length; i += 1) {
     const processInstanceId = processes[i].id;
@@ -351,7 +353,13 @@ async function loadModelTasks(bpmn, modelId, mappingRows, versionCache) {
       })
     );
     processActivities.forEach((activity) => activities.push(activity));
-    flagsByProcess.set(processInstanceId, await loadProcessFlags(bpmn, processInstanceId));
+    const snapshot = await loadProcessVariables(bpmn, processInstanceId);
+    flagsByProcess.set(processInstanceId, snapshot.flags);
+    snapshot.byActivity.forEach((bag, activityInstanceId) => {
+      if (!stageStatusByActivity.has(activityInstanceId)) {
+        stageStatusByActivity.set(activityInstanceId, bag);
+      }
+    });
   }
 
   const relevant = [];
@@ -379,10 +387,6 @@ async function loadModelTasks(bpmn, modelId, mappingRows, versionCache) {
     });
   });
 
-  const variables = await loadActivityVariables(
-    bpmn,
-    relevant.map((item) => item.activityInstanceId)
-  );
   const bucket = { errors: [], warnings: [] };
   const tasks = [];
   for (let i = 0; i < relevant.length; i += 1) {
@@ -416,7 +420,12 @@ async function loadModelTasks(bpmn, modelId, mappingRows, versionCache) {
       endMs: endMs,
       storedTime: helper.formatShifted(startMs),
     };
-    const resolved = resolveStageStatus(task, variables.get(item.activityInstanceId), mappingRows, bucket);
+    const resolved = resolveStageStatus(
+      task,
+      stageStatusByActivity.get(item.activityInstanceId),
+      mappingRows,
+      bucket
+    );
     task.stage = resolved.stage;
     task.status = resolved.status;
     tasks.push(task);
