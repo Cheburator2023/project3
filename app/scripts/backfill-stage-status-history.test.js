@@ -298,29 +298,50 @@ async function main() {
       },
       [plan]
     );
-    assert.strictEqual(calls.length, 1);
-    const sql = calls[0].sql;
-    assert.ok(sql.indexOf("DELETE FROM model_stage_source WHERE model_id = :p_model_id_") !== -1);
-    assert.ok(sql.indexOf("DELETE FROM model_status_source WHERE model_id = :p_model_id_") !== -1);
-    assert.ok(sql.indexOf("INSERT INTO model_stage_source (model_id, stage, effective_from, effective_to)") !== -1);
-    assert.ok(sql.indexOf("INSERT INTO model_status_source (model_id, status, effective_from, effective_to)") !== -1);
-    assert.strictEqual(sql.indexOf("source_system"), -1);
-    assert.strictEqual(sql.indexOf("Этап"), -1);
+    assert.strictEqual(calls.length, 2);
+    const deleteSql = calls[0].sql;
+    const insertSql = calls[1].sql;
+    assert.ok(deleteSql.indexOf("DELETE FROM model_stage_source WHERE model_id = :p_model_id_") !== -1);
+    assert.ok(deleteSql.indexOf("DELETE FROM model_status_source WHERE model_id = :p_model_id_") !== -1);
+    assert.strictEqual(deleteSql.indexOf("INSERT"), -1);
+    assert.ok(insertSql.indexOf("INSERT INTO model_stage_source (model_id, stage, effective_from, effective_to)") !== -1);
+    assert.ok(insertSql.indexOf("INSERT INTO model_status_source (model_id, status, effective_from, effective_to)") !== -1);
+    assert.strictEqual(insertSql.indexOf("DELETE"), -1);
+    assert.strictEqual(deleteSql.indexOf("source_system"), -1);
+    assert.strictEqual(insertSql.indexOf("source_system"), -1);
+    assert.strictEqual(insertSql.indexOf("Этап"), -1);
     assert.strictEqual(calls[0].args.p_model_id_, "model-1");
-    assert.strictEqual(calls[0].args.p_stage_name_0_, "Этап'; drop");
+    assert.strictEqual(calls[1].args.p_model_id_, "model-1");
+    assert.strictEqual(calls[1].args.p_stage_name_0_, "Этап'; drop");
     assert.strictEqual(Object.prototype.hasOwnProperty.call(calls[0].args, "p_source_system_"), false);
-    const keys = Object.keys(calls[0].args);
-    keys.forEach((left) => {
-      keys.forEach((right) => {
-        if (left !== right && right.indexOf(left) === 0) {
-          throw new Error("prefix " + left + " of " + right);
-        }
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(calls[1].args, "p_source_system_"), false);
+    calls.forEach((query) => {
+      const keys = Object.keys(query.args);
+      keys.forEach((left) => {
+        keys.forEach((right) => {
+          if (left !== right && right.indexOf(left) === 0) {
+            throw new Error("prefix " + left + " of " + right);
+          }
+        });
       });
     });
 
-    const empty = script.buildWriteStatement("model-1", [], []);
-    assert.ok(empty.sql.indexOf("DELETE FROM model_stage_source") !== -1);
-    assert.strictEqual(empty.sql.indexOf("INSERT"), -1);
+    const empty = script.buildWriteStatements("model-1", [], []);
+    assert.strictEqual(empty.length, 1);
+    assert.ok(empty[0].sql.indexOf("DELETE FROM model_stage_source") !== -1);
+    assert.ok(empty[0].sql.indexOf("DELETE FROM model_status_source") !== -1);
+    assert.strictEqual(empty[0].sql.indexOf("INSERT"), -1);
+
+    const statusOnly = script.buildWriteStatements(
+      "model-1",
+      [],
+      [{ status: "S", effective_from: "t", effective_to: "9999-12-31 23:59:59.000" }]
+    );
+    assert.strictEqual(statusOnly.length, 2);
+    assert.strictEqual(statusOnly[0].sql.indexOf("INSERT"), -1);
+    assert.strictEqual(statusOnly[1].sql.indexOf("DELETE"), -1);
+    assert.ok(statusOnly[1].sql.indexOf("INSERT INTO model_status_source") !== -1);
+    assert.strictEqual(statusOnly[1].sql.indexOf("model_stage_source"), -1);
   });
 
   await test("процессы модели без main, definition вместо обхода по id", async () => {

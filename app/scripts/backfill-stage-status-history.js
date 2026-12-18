@@ -138,12 +138,16 @@ function buildStageRows(tasks) {
   return { rows: rows, warnings: warnings };
 }
 
-function buildWriteStatement(modelId, stageRows, statusRows) {
+function buildDeleteStatement(modelId) {
+  return {
+    sql: `WITH del_stage AS (DELETE FROM model_stage_source WHERE model_id = :p_model_id_), del_status AS (DELETE FROM model_status_source WHERE model_id = :p_model_id_) SELECT 1`,
+    args: { p_model_id_: modelId },
+  };
+}
+
+function buildInsertStatement(modelId, stageRows, statusRows) {
   const args = { p_model_id_: modelId };
-  const ctes = [
-    `del_stage AS (DELETE FROM model_stage_source WHERE model_id = :p_model_id_)`,
-    `del_status AS (DELETE FROM model_status_source WHERE model_id = :p_model_id_)`,
-  ];
+  const ctes = [];
 
   if (stageRows.length > 0) {
     const values = stageRows.map((row, index) => {
@@ -175,10 +179,20 @@ function buildWriteStatement(modelId, stageRows, statusRows) {
     );
   }
 
+  if (ctes.length === 0) return null;
   return {
     sql: `WITH ${ctes.join(", ")} SELECT 1`,
     args: args,
   };
+}
+
+// Два вызова: в одном операторе INSERT не видит DELETE, и индекс открытой
+// строки (effective_to = 9999) видит и старую, и новую.
+function buildWriteStatements(modelId, stageRows, statusRows) {
+  const statements = [buildDeleteStatement(modelId)];
+  const insert = buildInsertStatement(modelId, stageRows, statusRows);
+  if (insert) statements.push(insert);
+  return statements;
 }
 
 function resolveStageStatus(task, variableBag, mappingRows, bucket) {
@@ -479,8 +493,10 @@ async function applyPlans(database, plans) {
   for (let i = 0; i < plans.length; i += 1) {
     const plan = plans[i];
     if (plan.loadError) continue;
-    const statement = buildWriteStatement(plan.modelId, plan.stages, plan.statuses);
-    await database.execute({ sql: statement.sql, args: statement.args });
+    const statements = buildWriteStatements(plan.modelId, plan.stages, plan.statuses);
+    for (let j = 0; j < statements.length; j += 1) {
+      await database.execute({ sql: statements[j].sql, args: statements[j].args });
+    }
     console.log(
       "Записана модель " + plan.modelId + ": этапы " + plan.stages.length + ", статусы " + plan.statuses.length
     );
@@ -571,7 +587,7 @@ module.exports = {
   resolveStageStatus: resolveStageStatus,
   buildStatusRows: buildStatusRows,
   buildStageRows: buildStageRows,
-  buildWriteStatement: buildWriteStatement,
+  buildWriteStatements: buildWriteStatements,
   buildPlanForTasks: buildPlanForTasks,
   loadProcessInstances: loadProcessInstances,
   loadVersionTag: loadVersionTag,
