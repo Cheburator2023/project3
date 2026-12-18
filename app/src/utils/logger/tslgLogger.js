@@ -62,6 +62,10 @@ class TSLGLogger extends LoggerInterface {
         this.logBuffer = [];
         this.connectionAttempts = 0;
         this.maxConnectionAttempts = 3;
+        this.isClosed = false;
+
+        this.connectTimer = null;
+        this.lastTtlReconnectTime = 0;
 
         this.config = this.mergeWithDefaults(config);
         this.metrics = this.initializeMetrics();
@@ -82,6 +86,19 @@ class TSLGLogger extends LoggerInterface {
         };
 
         this.initializeBuffer();
+        this.reconnecting = false;
+
+        if (this.config.connectionTTL > 0) {
+            if (this.config.connectionTTL < 10000) {
+                this.originalConsole.warn(
+                    `connectionTTL=${this.config.connectionTTL}ms is very aggressive ` +
+                    `(< 10s). This causes a reconnect every second and can exhaust ` +
+                    `maxConnectionAttempts during agent unavailability. ` +
+                    `Consider TSLG_CONNECTION_TTL_MS >= 60000 or 0 (disabled).`
+                );
+            }
+            this.startTTLMonitor();
+        }
         this.connect();
     }
 
@@ -120,7 +137,8 @@ class TSLGLogger extends LoggerInterface {
             bufferFlushes: 0,
             connectionErrors: 0,
             filteredLogs: 0,
-            rejectedInvalidLevels: 0
+            rejectedInvalidLevels: 0,
+            ttlReconnections: 0
         };
     }
 
@@ -182,56 +200,146 @@ class TSLGLogger extends LoggerInterface {
         return currentPriority >= configuredPriority;
     }
 
+    /**
+     * Создаёт сокет и ждёт фактического подключения.
+     */
     connect() {
+        if (this.isClosed) {
+            return Promise.resolve(false);
+        }
+
+        if (this.isConnected()) {
+            return Promise.resolve(true);
+        }
+
+        if (this.socket) {
+            this.intentionalClose = true;
+            try {
+                this.socket.destroy();
+            } catch {
+                /* ignore */
+            }
+            this.socket = null;
+        }
+
         if (this.connectionAttempts >= this.maxConnectionAttempts) {
-            this.originalConsole.error(`Max connection attempts (${this.maxConnectionAttempts}) reached. Giving up.`);
-            return;
+            this.originalConsole.warn(
+                `Max connection attempts (${this.maxConnectionAttempts}) reached. ` +
+                `Performing half-open probe now (next retry in ${this.calculateReconnectDelay()}ms if it fails).`
+            );
+
+            this.connectionAttempts = this.maxConnectionAttempts - 1;
         }
 
         this.connectionAttempts++;
 
-        try {
-            this.originalConsole.log(`Attempting to connect to TSLG agent at ${this.config.host}:${this.config.port} (attempt ${this.connectionAttempts})`);
+        return new Promise((resolve) => {
+            let settled = false;
+            const settle = (ok) => {
+                if (settled) return;
+                settled = true;
+                if (this.connectTimer) {
+                    clearTimeout(this.connectTimer);
+                    this.connectTimer = null;
+                }
+                resolve(ok);
+            };
 
-            this.socket = net.createConnection({
-                host: this.config.host,
-                port: this.config.port
-            });
+            try {
+                this.intentionalClose = false;
+                this.originalConsole.log(
+                    `Attempting to connect to TSLG agent at ${this.config.host}:${this.config.port} (attempt ${this.connectionAttempts})`
+                );
 
-            this.setupSocketEventHandlers();
-            this.socket.setTimeout(this.config.socketTimeout);
-            this.socket.setKeepAlive(true, 60000);
+                this.socket = net.createConnection({
+                    host: this.config.host,
+                    port: this.config.port
+                });
 
-        } catch (error) {
-            this.originalConsole.error('Failed to create TSLG connection:', error.message);
-            this.scheduleReconnect();
-        }
+                this.connectTimer = setTimeout(() => {
+                    this.originalConsole.error(
+                        `Connect timeout after ${this.config.socketTimeout}ms`
+                    );
+                    if (this.socket) {
+                        this.intentionalClose = true;
+                        try {
+                            this.socket.destroy();
+                        } catch {
+                            /* ignore */
+                        }
+                        this.socket = null;
+                    }
+                    settle(false);
+                    this.scheduleReconnect();
+                }, this.config.socketTimeout);
+                if (typeof this.connectTimer.unref === 'function') {
+                    this.connectTimer.unref();
+                }
+
+                this.setupSocketEventHandlers(settle);
+                this.socket.setTimeout(this.config.socketTimeout);
+                this.socket.setKeepAlive(true, 60000);
+
+            } catch (error) {
+                this.originalConsole.error('Failed to create TSLG connection:', error.message);
+                this.metrics.connectionErrors++;
+                settle(false);
+                this.scheduleReconnect();
+            }
+        });
     }
 
-    setupSocketEventHandlers() {
+    setupSocketEventHandlers(settleConnect) {
+        if (!this.socket) return;
+
         this.socket.on('connect', () => {
             this.lastConnectionTime = Date.now();
+            // Сбрасываем счётчик ТОЛЬКО при успешном подключении —
+            // это ограничивает серию последовательных неудач,
+            // а не совокупное число переподключений за жизнь процесса.
             this.connectionAttempts = 0;
             this.metrics.reconnections++;
-            this.originalConsole.log(`TSLG connected successfully to ${this.config.host}:${this.config.port}`);
+            this.originalConsole.log(
+                `TSLG connected successfully to ${this.config.host}:${this.config.port}`
+            );
+            settleConnect(true);
             this.flushBuffer();
         });
 
         this.socket.on('error', (error) => {
             this.metrics.connectionErrors++;
             this.originalConsole.error(`TSLG connection error: ${error.message}`);
+            settleConnect(false);
             this.scheduleReconnect();
         });
 
         this.socket.on('close', (hadError) => {
-            this.originalConsole.log(`TSLG connection closed${hadError ? ' with error' : ''}`);
-            if (hadError) {
+            if (this.intentionalClose) {
+                // Закрытие инициировано нами (close() / safeReconnect /
+                // performGracefulReconnect) — reconnect уже запланирован
+                // вызывающим, лишний scheduleReconnect() не нужен.
+                this.intentionalClose = false;
+                settleConnect(false);
+                return;
+            }
+
+            this.originalConsole.warn(
+                `TSLG socket closed (hadError=${hadError}), scheduling reconnect`
+            );
+            // ВАЖНО: переподключаемся при ЛЮБОМ закрытии, а не только при hadError.
+            // Агент может штатно закрыть соединение (idle TTL, rolling update,
+            // троттлинг) — без этого логгер навсегда остался бы отключённым.
+            // Также settleConnect(false) нужен, если 'close' пришёл до 'connect'
+            // (агент закрыл сокет сразу после accept, до завершения handshake).
+            settleConnect(false);
+            if (!this.isClosed) {
                 this.scheduleReconnect();
             }
         });
 
         this.socket.on('timeout', () => {
             this.originalConsole.error('TSLG connection timeout');
+            settleConnect(false);
             this.safeReconnect();
         });
 
@@ -241,16 +349,26 @@ class TSLGLogger extends LoggerInterface {
     }
 
     scheduleReconnect() {
+        if (this.isClosed) {
+            return;
+        }
+
         if (this.reconnectTimeout) {
             clearTimeout(this.reconnectTimeout);
+            this.reconnectTimeout = null;
         }
 
         const delay = this.calculateReconnectDelay();
+        this.metrics.reconnections++;
         this.originalConsole.log(`Scheduling reconnect in ${delay}ms`);
 
         this.reconnectTimeout = setTimeout(() => {
-            this.connect();
+            this.reconnectTimeout = null;
+            void this.connect();
         }, delay);
+        if (typeof this.reconnectTimeout.unref === 'function') {
+            this.reconnectTimeout.unref();
+        }
     }
 
     calculateReconnectDelay() {
@@ -262,11 +380,133 @@ class TSLGLogger extends LoggerInterface {
 
     safeReconnect() {
         if (this.socket) {
-            this.socket.destroy();
+            this.intentionalClose = true;
+            // Снимаем обработчики перед destroy(), чтобы избежать
+            // повторного scheduleReconnect() из 'error'/'close'.
+            this.socket.removeAllListeners('error');
+            this.socket.removeAllListeners('close');
+            this.socket.removeAllListeners('timeout');
+            this.socket.removeAllListeners('connect');
+            this.socket.removeAllListeners('drain');
+            try {
+                this.socket.destroy();
+            } catch {
+                /* ignore */
+            }
             this.socket = null;
         }
         this.scheduleReconnect();
     }
+
+    /**
+     * Graceful reconnect по TTL (для балансировки).
+     */
+    async performGracefulReconnect() {
+        if (this.isClosed) return;
+        if (this.reconnecting) return;
+        this.reconnecting = true;
+
+        try {
+            this.originalConsole.log(
+                'Starting graceful reconnection for load balancing'
+            );
+
+            if (this.isConnected()) {
+                const size = this.logBuffer.length;
+                if (size > 0) {
+                    this.originalConsole.log(
+                        `Waiting for ${size} buffered logs to be sent`
+                    );
+                    await this.waitForBufferFlush();
+                }
+                if (this.socket) {
+                    this.intentionalClose = true;
+                    try {
+                        this.socket.destroy();
+                    } catch {
+                        /* ignore */
+                    }
+                    this.socket = null;
+                }
+            }
+
+            const ok = await this.connect();
+            if (ok) {
+                this.metrics.ttlReconnections =
+                    (this.metrics.ttlReconnections || 0) + 1;
+                this.originalConsole.log(
+                    'Graceful reconnection completed successfully'
+                );
+            } else {
+                this.originalConsole.warn(
+                    'Graceful reconnection did not establish a connection; ' +
+                    'reconnect scheduled by connect()/socket handlers'
+                );
+            }
+        } catch (error) {
+            this.originalConsole.error(
+                'Graceful reconnection failed:',
+                error.message
+            );
+        } finally {
+            this.reconnecting = false;
+        }
+    }
+
+    async waitForBufferFlush() {
+        return new Promise((resolve) => {
+            let attempts = 0;
+            const maxAttempts = 10;
+            const checkBuffer = () => {
+                attempts++;
+                const size = this.logBuffer.length;
+                if (size === 0 || attempts >= maxAttempts || !this.isConnected()) {
+                    if (size > 0) {
+                        this.originalConsole.warn(
+                            `Buffer not fully flushed after ${attempts} attempts, ${size} logs remaining`
+                        );
+                    }
+                    resolve();
+                } else {
+                    setTimeout(checkBuffer, 500);
+                }
+            };
+            setTimeout(checkBuffer, 500);
+        });
+    }
+
+    /**
+     * TTL-монитор для graceful reconnect (балансировка).
+     */
+    startTTLMonitor() {
+        if (this.ttlInterval) {
+            clearInterval(this.ttlInterval);
+        }
+
+        this.ttlInterval = setInterval(async () => {
+            if (this.isClosed) return;
+            if (!this.isConnected()) return;
+            if (this.reconnecting) return;
+
+            const now = Date.now();
+            const timeSinceReconnect = now - this.lastConnectionTime;
+
+            const minTtlInterval = Math.max(this.config.connectionTTL, 10000);
+            if (now - this.lastTtlReconnectTime < minTtlInterval) return;
+
+            if (timeSinceReconnect >= this.config.connectionTTL) {
+                this.lastTtlReconnectTime = now;
+                this.originalConsole.log(
+                    `TTL ${this.config.connectionTTL}ms expired, scheduling reconnection for load balancing`
+                );
+                await this.performGracefulReconnect();
+            }
+        }, 1000);
+        if (typeof this.ttlInterval.unref === 'function') {
+            this.ttlInterval.unref();
+        }
+    }
+
 
     bufferLog(logData) {
         if (this.logBuffer.length >= this.maxBufferSize) {
@@ -413,6 +653,7 @@ class TSLGLogger extends LoggerInterface {
                 const success = this.socket.write(logData);
                 if (success) {
                     this.metrics.sentLogs++;
+                    this.connectionAttempts = 0;
                 } else {
                     this.bufferLog(logData);
                 }
@@ -474,8 +715,19 @@ class TSLGLogger extends LoggerInterface {
     }
 
     close() {
+        this.isClosed = true;
+
+        if (this.connectTimer) {
+            clearTimeout(this.connectTimer);
+            this.connectTimer = null;
+        }
         if (this.reconnectTimeout) {
             clearTimeout(this.reconnectTimeout);
+            this.reconnectTimeout = null;
+        }
+        if (this.ttlInterval) {
+            clearInterval(this.ttlInterval);
+            this.ttlInterval = null;
         }
 
         if (this.logBuffer.length > 0) {
@@ -484,7 +736,18 @@ class TSLGLogger extends LoggerInterface {
         }
 
         if (this.socket) {
-            this.socket.destroy();
+            this.intentionalClose = true;
+            this.socket.removeAllListeners('error');
+            this.socket.removeAllListeners('close');
+            this.socket.removeAllListeners('timeout');
+            this.socket.removeAllListeners('connect');
+            this.socket.removeAllListeners('drain');
+            try {
+                this.socket.destroy();
+            } catch {
+                /* ignore */
+            }
+            this.socket = null;
         }
 
         this.originalConsole.log('TSLG logger closed');
@@ -523,9 +786,12 @@ class TSLGLogger extends LoggerInterface {
                 appName: this.config.appName,
                 logLevel: this.config.logLevel
             },
+
             metrics: { ...this.metrics },
             bufferSize: this.logBuffer.length,
-            connectionAttempts: this.connectionAttempts
+            connectionAttempts: this.connectionAttempts,
+            lastConnectionTime: this.lastConnectionTime,
+            reconnecting: this.reconnecting
         };
     }
 }
