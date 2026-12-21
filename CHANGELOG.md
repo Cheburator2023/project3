@@ -1,5 +1,12 @@
 # Semantic Versioning Changelog
 
+## [1.53.2](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.53.1...v1.53.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* исправление заполнения истории статусов/этапов ([edaa310](https://git.sfera.inno.local:7999/SUMD/backend/commit/edaa310d4306c7e268e139087aaa8d17d8e34d61))
+
 ## [1.53.1](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.53.0...v1.53.1) (2026-12-14)
 
 
