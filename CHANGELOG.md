@@ -1,5 +1,12 @@
 # Semantic Versioning Changelog
 
+# [1.54.0](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.53.2...v1.54.0) (2026-12-29)
+
+
+### Features
+
+* update ([2aa3821](https://git.sfera.inno.local:7999/SUMD/backend/commit/2aa38212a623475e4c05499c0c4beba6c62a8d51))
+
 ## [1.53.2](https://git.sfera.inno.local:7999/SUMD/backend/compare/v1.53.1...v1.53.2) (2026-12-21)
 
 
