@@ -30,7 +30,14 @@ class Keycloak {
         try {
             correlationId = await auditClient.start('SUMD_AUTH', initiator, { username, realm: realms });
         } catch (auditStartError) {
-            tslgLogger.error('Ошибка старта аудита (getToken)', 'AuditStartError', auditStartError);
+            tslgLogger.error('Ошибка старта аудита (getToken)', 'AuditStartError', auditStartError, {
+                step: 'auditStart',
+                username,
+                realm: realms,
+                errorCode: auditStartError.code,
+                errorStatus: auditStartError.status,
+                errorCause: auditStartError.cause ? String(auditStartError.cause) : undefined,
+            });
         }
 
         let data;
@@ -56,9 +63,43 @@ class Keycloak {
             try {
                 await auditClient.failure('SUMD_AUTH', correlationId, fetchError, initiator, { username, realm: realms });
             } catch (auditFailureError) {
-                tslgLogger.error('Ошибка отправки failure аудита (getToken)', 'AuditFailureError', auditFailureError);
+                tslgLogger.error('Ошибка отправки failure аудита (getToken)', 'AuditFailureError', auditFailureError, {
+                    step: 'auditFailure',
+                    username,
+                    realm: realms,
+                    errorCode: auditFailureError.code,
+                    errorStatus: auditFailureError.status,
+                });
             }
+            tslgLogger.error('Ошибка получения токена Keycloak (getToken)', 'ОшибкаKeycloakToken', fetchError, {
+                step: 'fetchToken',
+                username,
+                realm: realms,
+                errorCode: fetchError.code,
+                errorStatus: fetchError.status,
+                errorCause: fetchError.cause ? String(fetchError.cause) : undefined,
+            });
             throw fetchError;
+        }
+
+        if (!data || typeof data !== 'object') {
+            const dataError = new Error('Keycloak token response is empty or not an object');
+            dataError.code = 'KEYCLOAK_EMPTY_RESPONSE';
+            try {
+                await auditClient.failure('SUMD_AUTH', correlationId, dataError, initiator, { username, realm: realms });
+            } catch (auditFailureError) {
+                tslgLogger.error('Ошибка отправки failure аудита (getToken)', 'AuditFailureError', auditFailureError, {
+                    step: 'auditFailure',
+                    username,
+                    realm: realms,
+                });
+            }
+            tslgLogger.error('Пустой ответ Keycloak (getToken)', 'ОшибкаKeycloakToken', dataError, {
+                step: 'parseTokenResponse',
+                username,
+                realm: realms,
+            });
+            throw dataError;
         }
 
         if (data.access_token) {
@@ -66,17 +107,36 @@ class Keycloak {
             try {
                 await auditClient.success('SUMD_AUTH', correlationId, initiator, { username, realm: realms });
             } catch (auditSuccessError) {
-                tslgLogger.error('Ошибка отправки success аудита (getToken)', 'AuditSuccessError', auditSuccessError);
+                tslgLogger.error('Ошибка отправки success аудита (getToken)', 'AuditSuccessError', auditSuccessError, {
+                    step: 'auditSuccess',
+                    username,
+                    realm: realms,
+                    errorCode: auditSuccessError.code,
+                    errorStatus: auditSuccessError.status,
+                });
             }
             return data.access_token;
         } else {
             // Ошибка аутентификации – аудит failure
             const error = new Error(data.error || 'Unknown error');
+            error.code = data.error || 'KEYCLOAK_AUTH_ERROR';
+            error.description = data.error_description || null;
             try {
                 await auditClient.failure('SUMD_AUTH', correlationId, error, initiator, { username, realm: realms });
             } catch (auditFailureError) {
-                tslgLogger.error('Ошибка отправки failure аудита (getToken)', 'AuditFailureError', auditFailureError);
+                tslgLogger.error('Ошибка отправки failure аудита (getToken)', 'AuditFailureError', auditFailureError, {
+                    step: 'auditFailure',
+                    username,
+                    realm: realms,
+                });
             }
+            tslgLogger.error('Ошибка аутентификации Keycloak (getToken)', 'ОшибкаKeycloakAuth', error, {
+                step: 'authenticate',
+                username,
+                realm: realms,
+                errorCode: error.code,
+                errorDescription: error.description,
+            });
             throw error;
         }
     }
@@ -92,7 +152,13 @@ class Keycloak {
         try {
             correlationId = await auditClient.start('SUMD_AUTH', initiator, { username, realm: realms });
         } catch (auditStartError) {
-            tslgLogger.error('Ошибка старта аудита (getTokenByUsername)', 'AuditStartError', auditStartError);
+            tslgLogger.error('Ошибка старта аудита (getTokenByUsername)', 'AuditStartError', auditStartError, {
+                step: 'auditStart',
+                username,
+                realm: realms,
+                errorCode: auditStartError.code,
+                errorStatus: auditStartError.status,
+            });
         }
 
         let data;
@@ -117,8 +183,19 @@ class Keycloak {
             try {
                 await auditClient.failure('SUMD_AUTH', correlationId, fetchError, initiator, { username, realm: realms });
             } catch (auditFailureError) {
-                tslgLogger.error('Ошибка отправки failure аудита (getTokenByUsername)', 'AuditFailureError', auditFailureError);
+                tslgLogger.error('Ошибка отправки failure аудита (getTokenByUsername)', 'AuditFailureError', auditFailureError, {
+                    step: 'auditFailure',
+                    username,
+                    realm: realms,
+                });
             }
+            tslgLogger.error('Ошибка получения токена Keycloak (getTokenByUsername)', 'ОшибкаKeycloakToken', fetchError, {
+                step: 'fetchToken',
+                username,
+                realm: realms,
+                errorCode: fetchError.code,
+                errorStatus: fetchError.status,
+            });
             throw fetchError;
         }
 
@@ -126,16 +203,33 @@ class Keycloak {
             try {
                 await auditClient.success('SUMD_AUTH', correlationId, initiator, { username, realm: realms });
             } catch (auditSuccessError) {
-                tslgLogger.error('Ошибка отправки success аудита (getTokenByUsername)', 'AuditSuccessError', auditSuccessError);
+                tslgLogger.error('Ошибка отправки success аудита (getTokenByUsername)', 'AuditSuccessError', auditSuccessError, {
+                    step: 'auditSuccess',
+                    username,
+                    realm: realms,
+                });
             }
             return data.access_token;
         } else {
             const error = new Error(data.error || 'Unknown error');
+            error.code = data.error || 'KEYCLOAK_AUTH_ERROR';
+            error.description = data.error_description || null;
             try {
                 await auditClient.failure('SUMD_AUTH', correlationId, error, initiator, { username, realm: realms });
             } catch (auditFailureError) {
-                tslgLogger.error('Ошибка отправки failure аудита (getTokenByUsername)', 'AuditFailureError', auditFailureError);
+                tslgLogger.error('Ошибка отправки failure аудита (getTokenByUsername)', 'AuditFailureError', auditFailureError, {
+                    step: 'auditFailure',
+                    username,
+                    realm: realms,
+                });
             }
+            tslgLogger.warn('Ошибка аутентификации Keycloak (getTokenByUsername)', 'ПредупреждениеKeycloakAuth', error, {
+                step: 'authenticate',
+                username,
+                realm: realms,
+                errorCode: error.code,
+                errorDescription: error.description,
+            });
             return data;
         }
     }
@@ -266,41 +360,41 @@ class Keycloak {
             path: `auth/admin/realms/${realms}/groups?${querystring.stringify({ search: name })}`,
             token
         })
-        .then(data => {
-            const mainGroup = data.filter(d => d.name === name)
-            const subGroup = data.reduce((prev, curr) => {
-                const groups = curr.subGroups.filter(d => d.name === name)
-                return prev.concat(groups)
-            }, [])
+            .then(data => {
+                const mainGroup = data.filter(d => d.name === name)
+                const subGroup = data.reduce((prev, curr) => {
+                    const groups = curr.subGroups.filter(d => d.name === name)
+                    return prev.concat(groups)
+                }, [])
 
-            const searchGroup = mainGroup.concat(subGroup).filter(d => d.name === name)
+                const searchGroup = mainGroup.concat(subGroup).filter(d => d.name === name)
 
-            if (searchGroup.length > 0)
-                return searchGroup[0].id
-            throw new Error('group not found')
-        })
-        .then(async d =>
-            connector({
-                path: `auth/admin/realms/${realms}/groups/${d}/members`,
-                token
+                if (searchGroup.length > 0)
+                    return searchGroup[0].id
+                throw new Error('group not found')
             })
-        )
-        .then(data => data.map(item => {
-            item.group = is_ds_flg ? 'ds' : name
-            item.group = is_ds_lead_flg ? 'ds_lead' : item.group
+            .then(async d =>
+                connector({
+                    path: `auth/admin/realms/${realms}/groups/${d}/members`,
+                    token
+                })
+            )
+            .then(data => data.map(item => {
+                item.group = is_ds_flg ? 'ds' : name
+                item.group = is_ds_lead_flg ? 'ds_lead' : item.group
 
-            return item
-        }))
-        .catch(e => {
-            return []
-        })
+                return item
+            }))
+            .catch(e => {
+                return []
+            })
 
 
     info = (id, { token }) => connector
-        ({
-            path: `auth/admin/realms/${realms}/users/${id}/groups`,
-            token
-        })
+    ({
+        path: `auth/admin/realms/${realms}/users/${id}/groups`,
+        token
+    })
         .then(data => data.map(item => item.name))
 
     userLead = async user => {
@@ -346,6 +440,11 @@ class Keycloak {
         })
         .catch(e => {
             console.error(e)
+            tslgLogger.warn('Ошибка получения подгрупп Keycloak', 'ПредупреждениеKeycloakGroups', e, {
+                groupNames,
+                errorCode: e.code,
+                errorStatus: e.status,
+            })
             return []
         })
 
@@ -359,6 +458,11 @@ class Keycloak {
         })
         .catch(e => {
             console.error(e)
+            tslgLogger.warn('Ошибка получения пользователей группы Keycloak', 'ПредупреждениеKeycloakGroups', e, {
+                groupId,
+                errorCode: e.code,
+                errorStatus: e.status,
+            })
             return []
         })
 }

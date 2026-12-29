@@ -20,16 +20,25 @@ const TRACING_INIT = 'TracingInit';
  * В production рекомендуется использовать OTLP экспортёр, в development – консольный для отладки.
  */
 function initTracing() {
-    tslgLogger.info('Initialization Opentelemetry SDK', TRACING_INIT);
     // Определяем, включён ли экспорт (по умолчанию включён, если задан endpoint)
     const exporterEndpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT || '';
     const useConsoleExporter = process.env.OTEL_USE_CONSOLE_EXPORTER === 'true' || !exporterEndpoint;
+    const serviceName = process.env.OTEL_SERVICE_NAME || 'sum-backend';
+    const environment = process.env.OTEL_ENVIRONMENT || 'development';
 
+    tslgLogger.info('Initialization Opentelemetry SDK', TRACING_INIT, {
+        exporterEndpoint,
+        useConsoleExporter,
+        serviceName,
+        environment,
+    });
     let traceExporter;
     if (useConsoleExporter) {
         const { ConsoleSpanExporter } = require('@opentelemetry/sdk-trace-base');
         traceExporter = new ConsoleSpanExporter();
-        tslgLogger.info('[OpenTelemetry] Using ConsoleSpanExporter (traces will be printed to console)', TRACING_INIT);
+        tslgLogger.info('[OpenTelemetry] Using ConsoleSpanExporter (traces will be printed to console)', TRACING_INIT, {
+            exporterType: 'ConsoleSpanExporter',
+        });
     } else {
         traceExporter = new OTLPTraceExporter({
             url: exporterEndpoint,
@@ -38,11 +47,11 @@ function initTracing() {
                 ? JSON.parse(process.env.OTEL_EXPORTER_OTLP_HEADERS)
                 : undefined,
         });
-        tslgLogger.info(`[OpenTelemetry] Using OTLP exporter to ${exporterEndpoint}`, TRACING_INIT);
+        tslgLogger.info(`[OpenTelemetry] Using OTLP exporter to ${exporterEndpoint}`, TRACING_INIT, {
+            exporterType: 'OTLPTraceExporter',
+            exporterEndpoint,
+        });
     }
-
-    const serviceName = process.env.OTEL_SERVICE_NAME || 'sum-backend';
-    const environment = process.env.OTEL_ENVIRONMENT || 'development';
 
     const sdk = new NodeSDK({
         resource: new Resource({
@@ -65,7 +74,10 @@ function initTracing() {
                 // автоматически создавать спаны для Express-запросов
                 requestHook: (span, req) => {
                     // дополнительно можно задать имя спана или атрибуты
-                    tslgLogger.info(`Express request hook: ${req.method} ${req.url}`, TRACING_INIT)
+                    tslgLogger.debug(`Express request hook: ${req.method} ${req.url}`, TRACING_INIT, {
+                        method: req.method,
+                        url: req.url,
+                    });
                 },
             }),
         ],

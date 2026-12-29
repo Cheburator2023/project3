@@ -71,6 +71,13 @@ module.exports = {
             token,
         };
 
+        tslgLogger.debug('Аутентификация успешна', 'Аутентификация', {
+            username: req.context.user.username,
+            jti: token?.payload?.jti || context.jti,
+            url: req.url,
+            method: req.method,
+        });
+
         // Отправка аудита аутентификации (SUMD_AUTH) – один раз за токен
         const jti = token?.payload?.jti || context.jti;
         if (jti && !sentAuditCache.has(jti)) {
@@ -108,6 +115,14 @@ module.exports = {
                         error: error.message
                     });
                 }
+                tslgLogger.error('Ошибка отправки сообщения в Аудит', 'ОшибкаАудита', error, {
+                    system: 'AUDIT',
+                    username: req.context.user.username,
+                    jti,
+                    errorCode: error.code,
+                    errorStatus: error.status,
+                    errorCause: error.cause ? String(error.cause) : undefined,
+                });
             }
         }
 

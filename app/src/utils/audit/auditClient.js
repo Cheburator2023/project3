@@ -123,7 +123,15 @@ class AuditClient {
             tslgLogger.warn(
                 `[Audit] Failed to send ${payload.eventClass}/${payload.eventCode}, buffering`,
                 'AuditClient',
-                { error: err && err.message }
+                err,
+                {
+                    eventCode: payload.eventCode,
+                    eventClass: payload.eventClass,
+                    correlationId: payload.correlationId,
+                    errorCode: err && err.code,
+                    errorStatus: err && err.status,
+                    errorCause: err && err.cause ? String(err.cause) : undefined,
+                }
             );
             this.buffer.enqueue(payload);
         }
@@ -158,6 +166,19 @@ class AuditClient {
                     `Audit sidecar responded with ${response.status}: ${errorText}`
                 );
                 err.status = response.status;
+                err.code = 'AUDIT_SIDECAR_HTTP_ERROR';
+                tslgLogger.warn(
+                    `[Audit] Non-OK response from sidecar: ${response.status}`,
+                    'AuditClient',
+                    err,
+                    {
+                        eventCode: payload.eventCode,
+                        eventClass: payload.eventClass,
+                        correlationId: payload.correlationId,
+                        status: response.status,
+                        isResend,
+                    }
+                );
                 throw err;
             }
 
@@ -168,6 +189,7 @@ class AuditClient {
                     eventCode: payload.eventCode,
                     eventClass: payload.eventClass,
                     correlationId: payload.correlationId,
+                    isResend,
                 }
             );
         } finally {

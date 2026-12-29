@@ -64,9 +64,16 @@ class AuditBuffer {
             this.head = (this.head + 1) % this.capacity;
             this.size_ -= 1;
             auditMetrics.increment('audit_buffer_overflow_total');
+            const overflowError = new Error('AuditBuffer overflow');
+            overflowError.code = 'AUDIT_BUFFER_OVERFLOW';
             tslgLogger.warn(
                 `[AuditBuffer] Buffer overflow, dropping oldest event (capacity=${this.capacity})`,
-                'AuditBuffer'
+                'AuditBuffer',
+                overflowError,
+                {
+                    capacity: this.capacity,
+                    size: this.size_,
+                }
             );
         }
 
@@ -160,7 +167,17 @@ class AuditBuffer {
                     tslgLogger.warn(
                         `[AuditBuffer] Failed to resend buffered event: ${err && err.message}`,
                         'AuditBuffer',
-                        { error: err && err.message, remaining: this.size_ }
+                        err,
+                        {
+                            eventCode: payload?.eventCode,
+                            eventClass: payload?.eventClass,
+                            correlationId: payload?.correlationId,
+                            remaining: this.size_,
+                            backoffMs: this.backoffMs,
+                            errorCode: err && err.code,
+                            errorStatus: err && err.status,
+                            errorCause: err && err.cause ? String(err.cause) : undefined,
+                        }
                     );
                     // Экспоненциальный backoff (capped)
                     this.backoffMs = Math.min(this.backoffMs * 2, MAX_BACKOFF_MS);
@@ -188,7 +205,13 @@ class AuditBuffer {
         if (sent > 0) {
             tslgLogger.info(
                 `[AuditBuffer] Flushed ${sent} buffered events, remaining=${this.size_}, failed=${failed}`,
-                'AuditBuffer'
+                'AuditBuffer',
+                {
+                    sent,
+                    remaining: this.size_,
+                    failed,
+                    durationMs: Date.now() - startedAt,
+                }
             );
         }
     }
@@ -223,7 +246,14 @@ class AuditBuffer {
             this.flush(force).catch((err) => {
                 tslgLogger.warn(
                     `[AuditBuffer] Timer flush failed: ${err && err.message}`,
-                    'AuditBuffer'
+                    'AuditBuffer',
+                    err,
+                    {
+                        size: this.size_,
+                        force,
+                        errorCode: err && err.code,
+                        errorStatus: err && err.status,
+                    }
                 );
             });
         }, this.resendCronMs);
@@ -249,14 +279,23 @@ class AuditBuffer {
                     items.slice(-this.capacity).forEach((item) => this.enqueue(item));
                     tslgLogger.info(
                         `[AuditBuffer] Restored ${this.size_} events from disk`,
-                        'AuditBuffer'
+                        'AuditBuffer',
+                        {
+                            bufferFile: this.bufferFile,
+                            restoredCount: this.size_,
+                        }
                     );
                 }
             }
         } catch (err) {
             tslgLogger.warn(
                 `[AuditBuffer] Failed to restore buffer from disk: ${err.message}`,
-                'AuditBuffer'
+                'AuditBuffer',
+                err,
+                {
+                    bufferFile: this.bufferFile,
+                    errorCode: err && err.code,
+                }
             );
         }
     }
@@ -288,7 +327,13 @@ class AuditBuffer {
         } catch (err) {
             tslgLogger.warn(
                 `[AuditBuffer] Failed to save buffer to disk: ${err.message}`,
-                'AuditBuffer'
+                'AuditBuffer',
+                err,
+                {
+                    bufferFile: this.bufferFile,
+                    size: this.size_,
+                    errorCode: err && err.code,
+                }
             );
         }
     }

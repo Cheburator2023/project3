@@ -7,11 +7,22 @@ module.exports = ({
                       path,
                       method = 'GET',
                       body
-                  }) => {
-    tslgLogger.log('info', `Teamcity request: ${method} ${teamcityHost}${path}`, 'Запрос', null, {
+                  }, context = {}) => {
+    const actualMethod = body ? 'POST' : method;
+    const requestId = context?.requestId || 'unknown';
+    const startedAt = Date.now();
+
+    tslgLogger.log('info', `Teamcity request: ${actualMethod} ${teamcityHost}${path}`, 'Запрос', null, {
         system: 'Teamcity',
         path,
-        method
+        method: actualMethod,
+        declaredMethod: method,
+        hasBody: !!body,
+        requestId,
+        modelId: context?.modelId,
+        taskId: context?.taskId,
+        alias: context?.alias,
+        stage: context?.stage,
     });
 
     const headers = {}
@@ -21,17 +32,21 @@ module.exports = ({
     return tracedFetch(
         `${teamcityHost}${path}`,
         {
-            method: body ? 'POST' : method,
+            method: actualMethod,
             headers,
             body
         }
     )
         .then(data => {
+            const durationMs = Date.now() - startedAt;
             tslgLogger.log('info', `Teamcity response: ${data.status}`, 'Ответ', null, {
                 system: 'Teamcity',
                 path,
-                method,
-                status: data.status
+                method: actualMethod,
+                status: data.status,
+                statusText: data.statusText,
+                requestId,
+                durationMs,
             });
 
             if (data.status === 200) return data.json()
@@ -39,21 +54,37 @@ module.exports = ({
             const error = new Error(data.statusText)
             error.status = data.status
             error.system = 'Teamcity'
+            error.code = 'TEAMCITY_HTTP_ERROR'
 
             tslgLogger.log('error', `Teamcity error: ${data.statusText}`, 'Ошибка', error, {
                 system: 'Teamcity',
                 path,
-                method,
-                status: data.status
+                method: actualMethod,
+                status: data.status,
+                statusText: data.statusText,
+                requestId,
+                durationMs,
+                alias: context?.alias,
+                errorCode: error.code,
+                errorStatus: error.status,
+                errorSystem: error.system,
             });
 
             throw error
         })
         .catch(error => {
+            const durationMs = Date.now() - startedAt;
             tslgLogger.log('error', `Teamcity unexpected error: ${error.message}`, 'Ошибка', error, {
                 system: 'Teamcity',
                 path,
-                method
+                method: actualMethod,
+                requestId,
+                durationMs,
+                alias: context?.alias,
+                errorCode: error.code,
+                errorStatus: error.status,
+                errorSystem: error.system,
+                errorCause: error.cause ? String(error.cause) : undefined,
             });
             throw error
         })

@@ -33,21 +33,29 @@ const server = async () => {
   const app = express();
   const dbSignalHandlers = captureNewSignalHandlers()
   let modelStateResolverWorker = null
+  let currentStep = 'init'
 
   try {
+    currentStep = 'database.initialize';
     await database.initialize()
     detachNewSignalHandlers(dbSignalHandlers)
 
+    currentStep = 'models';
     const db = models(database, bpmn, integration);
     const common = commonConnectors(database, bpmn);
     modelStateResolverWorker = createModelStateResolverWorker(database, { logger })
 
+    currentStep = 'camundaTasks';
     camundaTasks(db, integration, bpmn, common);
+    currentStep = 'notification';
     notification(db, bpmn, integration);
+    currentStep = 'mr_coef';
     mr_coef(database);
 
+    currentStep = 'modelStateResolverWorker.start';
     await modelStateResolverWorker.start()
 
+    currentStep = 'middlewares';
     app.use(cors());
     app.use(bodyParser.json());
     app.use(cookieParser());
@@ -62,11 +70,23 @@ const server = async () => {
 
     graphqlRoute.applyMiddleware({ app });
 
-      return {
-        app,
-        async stop () {
-        await modelStateResolverWorker.stop()
-        await database.closePool()
+    return {
+      app,
+      async stop () {
+        logger.sys('Server stopping...');
+        try {
+          await modelStateResolverWorker.stop()
+          await database.closePool()
+          logger.sys('Server stopped');
+        } catch (stopError) {
+          logger.error('Error while stopping server', 'ОшибкаОстановкиСервера', stopError, {
+            step: 'stop',
+            errorCode: stopError.code,
+            errorStatus: stopError.status,
+            errorCause: stopError.cause ? String(stopError.cause) : undefined,
+          });
+          throw stopError;
+        }
       }
     }
   } catch (error) {
@@ -75,11 +95,22 @@ const server = async () => {
     if (modelStateResolverWorker) {
       try {
         await modelStateResolverWorker.stop()
-      } catch {
+      } catch (workerStopError) {
+        logger.error('Error while stopping modelStateResolverWorker', 'ОшибкаОстановкиВоркера', workerStopError, {
+          step: 'stopWorker',
+          errorCode: workerStopError.code,
+          errorStatus: workerStopError.status,
+        });
       }
     }
 
     await database.closePool()
+    logger.error('Failed to start server', 'ОшибкаЗапускаСервера', error, {
+      step: currentStep,
+      errorCode: error.code,
+      errorStatus: error.status,
+      errorCause: error.cause ? String(error.cause) : undefined,
+    });
     throw error
   }
 };

@@ -15,10 +15,14 @@ const headers = {
 
 const connector = ({ path, method = 'GET', body }, context = {}) => {
     const requestId = context?.requestId || 'unknown';
+    const startedAt = Date.now();
+    const url = `${host}${path}`;
 
     tslgLogger.log('info',`Run ${method} ${path}`, 'Запрос', null, {
         requestId,
-        system: 'BPMN'
+        system: 'BPMN',
+        hasBody: !!body,
+        url,
     });
 
     const params = {
@@ -26,18 +30,19 @@ const connector = ({ path, method = 'GET', body }, context = {}) => {
         headers,
         body
     }
-    const url = `${host}${path}`
 
     // Используем tracedFetch вместо fetch
     return tracedFetch(url, params)
         .then(async data => {
             const { status, statusText } = data;
+            const durationMs = Date.now() - startedAt;
 
             if (status === 200 || status === 204) {
                 tslgLogger.log('info',`BPMN ${method} ${path} completed successfully`, 'Успешно', null, {
                     requestId,
                     system: 'BPMN',
-                    status
+                    status,
+                    durationMs,
                 });
             }
 
@@ -52,6 +57,18 @@ const connector = ({ path, method = 'GET', body }, context = {}) => {
             error.status = status
             error.system = 'BPMN'
             error.type = errorBody?.type || 'UnknownException'
+
+            tslgLogger.warn('BPMN non-success response', 'ПредупреждениеBPMN', null, {
+                requestId,
+                system: 'BPMN',
+                status,
+                statusText,
+                errorType: error.type,
+                error: error.message,
+                method,
+                path,
+                durationMs,
+            });
 
             if (process.env.NODE_ENV !== 'production') {
                 tslgLogger.debug(`BPMN error: ${msg}`, 'Отладка', {
@@ -68,17 +85,24 @@ const connector = ({ path, method = 'GET', body }, context = {}) => {
         .then(data => {
             tslgLogger.log('info', `Method ${path} completed successfully`, 'Успешно', null, {
                 requestId,
-                system: 'BPMN'
+                system: 'BPMN',
+                durationMs: Date.now() - startedAt,
             });
             return data
         })
         .catch(e => {
+            const durationMs = Date.now() - startedAt;
             if (e.system !== 'BPMN') {
                 tslgLogger.error(`BPMN ${method} ${path} request failed: ${e.message}`, 'Ошибка', e, {
                     requestId,
                     system: 'BPMN',
                     status: e.status,
-                    errorType: e.type
+                    errorType: e.type,
+                    method,
+                    path,
+                    durationMs,
+                    errorName: e.name,
+                    errorCode: e.code,
                 });
             }
             if (process.env.NODE_ENV !== 'production') {
@@ -88,7 +112,6 @@ const connector = ({ path, method = 'GET', body }, context = {}) => {
                     error: e.message,
                     status: e.status,
                     errorType: e.type,
-                    stack: e.stack
                 });
             }
             throw e

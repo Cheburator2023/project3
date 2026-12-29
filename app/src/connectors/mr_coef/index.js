@@ -22,19 +22,23 @@ module.exports = async (db) => scheduler.scheduleJob(rule, async function () {
     const traceIds = getTracingIds();
     tslgLogger.info(`MR coefficient calculation started with traceId=${traceIds.traceId}, spanId=${traceIds.spanId}`, 'MrCoefScheduler');
     tslgLogger.sys('Перерасчет коэффициента MR.');
+    let currentStep = 'init';
 
     try {
+      currentStep = 'sql1';
       const result = await db.execute({
         sql: sql1,
         args: {},
       }).then(data => {
         tslgLogger.info('Шаг 1 перерасчета коэффициента MR выполнен успешно', 'ПерерасчетMR', {
+          step: currentStep,
           rowsAffected: data?.rowCount || 0
         });
 
         const status = true;
 
         if (status) {
+          currentStep = 'sql2';
           return db.execute({
             sql: sql2,
             args: {},
@@ -44,6 +48,7 @@ module.exports = async (db) => scheduler.scheduleJob(rule, async function () {
         throw new Error('Ошибка шага 1.');
       }).then(data => {
         tslgLogger.info('Шаг 2 перерасчета коэффициента MR выполнен успешно', 'ПерерасчетMR', {
+          step: currentStep,
           rowsAffected: data?.rowCount || 0
         });
         return 'success';
@@ -51,7 +56,13 @@ module.exports = async (db) => scheduler.scheduleJob(rule, async function () {
 
       tslgLogger.sys(`Перерасчет коэффициента MR завершен. Статус: ${result}.`);
     } catch (e) {
-      tslgLogger.error('Ошибка перерасчета коэффициента MR', 'ОшибкаПерерасчетаMR', e);
+      tslgLogger.error('Ошибка перерасчета коэффициента MR', 'ОшибкаПерерасчетаMR', e, {
+        step: currentStep,
+        errorCode: e.code,
+        errorDetail: e.detail,
+        errorHint: e.hint,
+        errorCause: e.cause ? String(e.cause) : undefined,
+      });
     }
   });
 });
