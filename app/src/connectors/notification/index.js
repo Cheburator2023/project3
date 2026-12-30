@@ -15,7 +15,21 @@ rule.second = 00;
 // Days of week
 rule.dayOfWeek = new scheduler.Range(0,5);
 
+const NOTIFICATION_ENABLED = String(process.env.NOTIFICATION_ENABLED || '').toLowerCase() === 'true';
+
 module.exports = async (db, bpmn, integration) => {
+    if (!NOTIFICATION_ENABLED) {
+        tslgLogger.info(
+            'Рассылка уведомлений отключена',
+            'NotificationScheduler',
+            {
+                enabled: false,
+                rawValue: process.env.NOTIFICATION_ENABLED,
+            }
+        );
+        return null;
+    }
+
     const checkRoleForLeadGroup = role => role?.indexOf('lead') === role.length - 4;
 
     const getUsers = async () => {
@@ -63,28 +77,45 @@ module.exports = async (db, bpmn, integration) => {
         return newUsersMap;
     }
 
-    const getTasksWithModelInfo = ({ dbTasks, dbModels, camundaTasks }) =>
-        camundaTasks.reduce((tasks, { taskDefinitionKey, processInstanceId }) => {
+    const getTasksWithModelInfo = ({ dbTasks, dbModels, camundaTasks }) => {
+        const skipped = [];
+        const tasks = camundaTasks.reduce((acc, { taskDefinitionKey, processInstanceId, id: camundaTaskId }) => {
             const dbTask = dbTasks.find(({ TASK_ID }) => TASK_ID === taskDefinitionKey);
             const dbModel = dbModels.find(({ BPMN_INSTANCE_ID }) => BPMN_INSTANCE_ID === processInstanceId);
 
             if (dbTask && dbModel) {
-                tasks.push({
+                acc.push({
                     ...dbTask,
                     ...dbModel,
                     USER_GROUPS: dbTask.USER_GROUPS.split(',').map(role => role.trim()),
-                })
+                });
             } else {
-                tslgLogger.warn('Не найдено соответствие task/model', 'ПропускЗадачи', null, {
+                skipped.push({
                     taskDefinitionKey,
                     processInstanceId,
+                    camundaTaskId: camundaTaskId || null,
                     hasDbTask: !!dbTask,
                     hasDbModel: !!dbModel,
+                    reason: !dbTask && !dbModel ? 'no_task_no_model'
+                        : !dbTask ? 'no_task' : 'no_model',
                 });
             }
-
-            return tasks;
+            return acc;
         }, []);
+
+        tslgLogger.warn('Агрегированная статистика по задачам с информацией о моделях', 'ПропускЗадачи', null, {
+            total: camundaTasks.length,
+            matched: tasks.length,
+            skipped: skipped.length,
+            skippedReasons: skipped.reduce((acc, s) => {
+                acc[s.reason] = (acc[s.reason] || 0) + 1;
+                return acc;
+            }, {}),
+            skippedSample: skipped.slice(0, 20),
+        });
+
+        return tasks;
+    };
 
     const getUserEmail = async (username) => {
         try {
@@ -195,6 +226,7 @@ module.exports = async (db, bpmn, integration) => {
                 tslgLogger.info(`Сформировано задач с информацией о моделях: ${tasksWithModelInfo.length}`, 'РассылкаУведомлений', {
                     step: currentStep,
                     tasksCount: tasksWithModelInfo.length,
+                    totalCamundaTasks: camundaTasks.length,
                 });
 
                 currentStep = 'getUsers';
